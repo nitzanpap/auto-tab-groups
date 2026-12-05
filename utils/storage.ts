@@ -41,6 +41,10 @@ export const deferGroupingUntilSeen = storage.defineItem<boolean>("local:deferGr
   fallback: DEFAULT_STATE.deferGroupingUntilSeen
 })
 
+export const leaveOtherGroupsAlone = storage.defineItem<boolean>("local:leaveOtherGroupsAlone", {
+  fallback: DEFAULT_STATE.leaveOtherGroupsAlone
+})
+
 export const groupByMode = storage.defineItem<GroupByMode>("local:groupByMode", {
   fallback: DEFAULT_STATE.groupByMode
 })
@@ -139,7 +143,8 @@ export async function loadAllStorage(): Promise<StorageSchema> {
     hideContextMenuValue,
     userLocaleValue,
     protectedGroupTitlesValue,
-    deferGroupingUntilSeenValue
+    deferGroupingUntilSeenValue,
+    leaveOtherGroupsAloneValue
   ] = await Promise.all([
     autoGroupingEnabled.getValue(),
     groupNewTabs.getValue(),
@@ -161,7 +166,8 @@ export async function loadAllStorage(): Promise<StorageSchema> {
     hideContextMenu.getValue(),
     userLocale.getValue(),
     protectedGroupTitles.getValue(),
-    deferGroupingUntilSeen.getValue()
+    deferGroupingUntilSeen.getValue(),
+    leaveOtherGroupsAlone.getValue()
   ])
 
   return {
@@ -185,7 +191,8 @@ export async function loadAllStorage(): Promise<StorageSchema> {
     hideContextMenu: hideContextMenuValue,
     userLocale: userLocaleValue,
     protectedGroupTitles: protectedGroupTitlesValue,
-    deferGroupingUntilSeen: deferGroupingUntilSeenValue
+    deferGroupingUntilSeen: deferGroupingUntilSeenValue,
+    leaveOtherGroupsAlone: leaveOtherGroupsAloneValue
   }
 }
 
@@ -257,6 +264,9 @@ export async function saveAllStorage(data: Partial<StorageSchema>): Promise<void
   }
   if (data.deferGroupingUntilSeen !== undefined) {
     promises.push(deferGroupingUntilSeen.setValue(data.deferGroupingUntilSeen))
+  }
+  if (data.leaveOtherGroupsAlone !== undefined) {
+    promises.push(leaveOtherGroupsAlone.setValue(data.leaveOtherGroupsAlone))
   }
   await Promise.all(promises)
 }

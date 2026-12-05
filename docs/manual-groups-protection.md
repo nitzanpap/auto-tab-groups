@@ -1,8 +1,19 @@
 # Manual Tab Groups Protection
 
-## Status: Deferred
+## Status: Implemented as an opt-in setting, by title rather than by id
 
-This document describes an issue with how the extension handles user-created tab groups and a proposed solution. Implementation is deferred for future work.
+The problem below is solved by the "Leave other groups alone" setting (off by
+default, so unprotected hand-made groups keep being regrouped and the protected
+list keeps its meaning), and not with the id tracking this document proposed.
+A group counts as the extension's own when its title is one Auto Tab Groups
+would produce: `System`, an enabled rule's name, a title it has created before,
+or the domain title of a tab in the group (`isOwnGroup` in
+`services/TabGroupService.ts`, [#96](https://github.com/nitzanpap/auto-tab-groups/issues/96)).
+The minimum-tabs threshold always leaves other groups standing; with the
+setting on, regular grouping never moves a tab out of one either. The rest of
+this document is kept as the original analysis.
+
+This document describes an issue with how the extension handles user-created tab groups and a proposed solution.
 
 ## Problem Statement
 

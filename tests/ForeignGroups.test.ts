@@ -24,8 +24,8 @@ import { tabGroupService } from "../services/TabGroupService"
  *
  * Other extensions build and manage their own tab groups, usually with titles
  * that change per session, so the protected-titles list cannot cover them.
- * Anything the minimum-tabs threshold would take apart therefore has to be a
- * group we would have built ourselves.
+ * Anything the minimum-tabs threshold would take apart, and any group a tab is
+ * moved out of, therefore has to be a group we would have built ourselves.
  */
 describe("Groups created by others", () => {
   const FOREIGN_GROUP_ID = 7
@@ -171,6 +171,131 @@ describe("Groups created by others", () => {
 
       expect(result).toBe(false)
       expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([1])
+    })
+  })
+
+  describe("grouping a tab that already sits in a group", () => {
+    const GITHUB_GROUP_ID = 9
+
+    beforeEach(() => {
+      tabGroupState.leaveOtherGroupsAlone = true
+    })
+
+    /**
+     * A tab sitting in `current` navigates to `url`. The window also holds our
+     * "Github" group, so a github.com tab has an existing group to move into.
+     */
+    function tabNavigatingTo(url: string, current: { id: number; title: string } | null): void {
+      const tab = {
+        id: 1,
+        url,
+        pinned: false,
+        active: true,
+        windowId: 1,
+        groupId: current?.id ?? -1
+      }
+      const githubGroup = { id: GITHUB_GROUP_ID, title: "Github", windowId: 1, color: "blue" }
+      const groups = current ? [githubGroup, { ...current, windowId: 1 }] : [githubGroup]
+
+      mockBrowser.tabs.get.mockResolvedValue(tab)
+      mockBrowser.tabGroups.query.mockResolvedValue(groups)
+      mockBrowser.tabGroups.get.mockImplementation(async (id: number) => {
+        const group = groups.find(g => g.id === id)
+        if (!group) throw new Error(`No group with id: ${id}`)
+        return group
+      })
+      mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+        query.groupId === undefined || query.groupId === tab.groupId ? [tab] : []
+      )
+      mockBrowser.tabs.group.mockResolvedValue(GITHUB_GROUP_ID)
+    }
+
+    it("should not move a tab out of another extension's session group", async () => {
+      tabNavigatingTo("https://github.com/org/repo", {
+        id: FOREIGN_GROUP_ID,
+        title: "Research session"
+      })
+
+      const result = await tabGroupService.handleTabUpdate(1)
+
+      expect(result).toBe(false)
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+      expect(mockBrowser.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it("should not move it out even when grouping is forced", async () => {
+      tabNavigatingTo("https://github.com/org/repo", {
+        id: FOREIGN_GROUP_ID,
+        title: "Research session"
+      })
+
+      const result = await tabGroupService.handleTabUpdate(1, true)
+
+      expect(result).toBe(false)
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+    })
+
+    it("should not build a new group out of a tab in a group the user made", async () => {
+      tabGroupState.minimumTabsForGroup = 1
+      tabNavigatingTo("https://shop.example/item", { id: FOREIGN_GROUP_ID, title: "Shopping" })
+
+      const result = await tabGroupService.handleTabUpdate(1)
+
+      expect(result).toBe(false)
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+      expect(mockBrowser.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it("should still move a tab from one of our groups into its domain group", async () => {
+      mocks.getGroupColor.mockImplementation(async (title: string) =>
+        title === "Example" ? "red" : null
+      )
+      tabNavigatingTo("https://github.com/org/repo", { id: OWN_GROUP_ID, title: "Example" })
+
+      const result = await tabGroupService.handleTabUpdate(1)
+
+      expect(result).toBe(true)
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        groupId: GITHUB_GROUP_ID
+      })
+    })
+
+    it("should leave a blank tab in another extension's group out of Group Tabs", async () => {
+      tabGroupState.groupNewTabs = true
+      tabGroupState.systemGroupEnabled = true
+      tabGroupState.minimumTabsForGroup = 1
+      tabNavigatingTo("", { id: FOREIGN_GROUP_ID, title: "Research session" })
+
+      await tabGroupService.groupAllTabs()
+
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+    })
+
+    it("should keep regrouping hand-made groups while the setting is off", async () => {
+      tabGroupState.leaveOtherGroupsAlone = false
+      tabNavigatingTo("https://github.com/org/repo", { id: FOREIGN_GROUP_ID, title: "Shopping" })
+
+      const result = await tabGroupService.handleTabUpdate(1)
+
+      expect(result).toBe(true)
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        groupId: GITHUB_GROUP_ID
+      })
+      expect(mockBrowser.tabGroups.get).not.toHaveBeenCalled()
+    })
+
+    it("should still file an ungrouped tab into its domain group", async () => {
+      tabNavigatingTo("https://github.com/org/repo", null)
+
+      const result = await tabGroupService.handleTabUpdate(1)
+
+      expect(result).toBe(true)
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        groupId: GITHUB_GROUP_ID
+      })
     })
   })
 })
