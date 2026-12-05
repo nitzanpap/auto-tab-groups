@@ -141,6 +141,14 @@
     "message": "علامات التبويب التي تُفتح في الخلفية تبقى بجوار علامة التبويب التي فُتحت منها حتى تنتقل إليها",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "عدم المساس بالمجموعات الأخرى",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "لا تُنقل علامات التبويب أبدًا من مجموعات لم ينشئها Auto Tab Groups، مثل التي أنشأتها يدويًا أو التي تديرها إضافة أخرى",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "نقل علامة التبويب إلى نافذة مجموعتها",
     "description": "Right-click menu: send this tab to the window where its group already is."

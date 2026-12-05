@@ -29,6 +29,7 @@ const autoGroupToggle = document.getElementById("autoGroupToggle") as HTMLInputE
 const groupNewTabsToggle = document.getElementById("groupNewTabsToggle") as HTMLInputElement
 const systemGroupToggle = document.getElementById("systemGroupToggle") as HTMLInputElement
 const deferGroupingToggle = document.getElementById("deferGroupingToggle") as HTMLInputElement
+const leaveOtherGroupsToggle = document.getElementById("leaveOtherGroupsToggle") as HTMLInputElement
 const protectedGroupsContainer = document.getElementById(
   "protectedGroupsContainer"
 ) as HTMLDivElement
@@ -898,6 +899,19 @@ sendMessage<{ enabled?: boolean }>({ action: "getDeferGroupingUntilSeen" }).then
 deferGroupingToggle.addEventListener("change", event => {
   sendMessage({
     action: "toggleDeferGroupingUntilSeen",
+    enabled: (event.target as HTMLInputElement).checked
+  })
+})
+
+sendMessage<{ enabled?: boolean }>({ action: "getLeaveOtherGroupsAlone" }).then(response => {
+  if (response?.enabled !== undefined) {
+    leaveOtherGroupsToggle.checked = response.enabled
+  }
+})
+
+leaveOtherGroupsToggle.addEventListener("change", event => {
+  sendMessage({
+    action: "toggleLeaveOtherGroupsAlone",
     enabled: (event.target as HTMLInputElement).checked
   })
 })

@@ -326,6 +326,16 @@ export default defineBackground(() => {
             result = { enabled: tabGroupState.deferGroupingUntilSeen }
             break
 
+          case "getLeaveOtherGroupsAlone":
+            result = { enabled: tabGroupState.leaveOtherGroupsAlone }
+            break
+
+          case "toggleLeaveOtherGroupsAlone":
+            tabGroupState.leaveOtherGroupsAlone = msg.enabled
+            await saveState()
+            result = { enabled: tabGroupState.leaveOtherGroupsAlone }
+            break
+
           case "planGroupConsolidation":
             result = { moves: await tabGroupService.planGroupConsolidation() }
             break

@@ -141,6 +141,14 @@
     "message": "पृष्ठभूमि में खुले टैब्स उसी टैब के पास रहते हैं जहाँ से खुले थे, जब तक आप उन पर नहीं जाते",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "दूसरे समूहों को न छेड़ें",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "जो समूह Auto Tab Groups ने नहीं बनाए, जैसे आपके हाथ से बनाए गए या किसी दूसरे एक्सटेंशन द्वारा संभाले गए, उनसे टैब कभी बाहर नहीं निकाले जाते",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "टैब को उसके समूह की विंडो में ले जाएँ",
     "description": "Right-click menu: send this tab to the window where its group already is."
