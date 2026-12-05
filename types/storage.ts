@@ -73,6 +73,11 @@ export interface StorageSchema {
    * being grouped, so it stays next to the tab it came from (opt-in, default off)
    */
   deferGroupingUntilSeen: boolean
+  /**
+   * Whether tabs in groups this extension did not create (made by hand or by
+   * another extension) are left where they are (opt-in, default off)
+   */
+  leaveOtherGroupsAlone: boolean
   /** Whether to keep tab groups sorted alphabetically */
   sortGroupsAlphabetically: boolean
   /** Sort direction when alphabetical sorting is enabled ("asc" = A-Z, "desc" = Z-A) */
@@ -110,6 +115,7 @@ export const DEFAULT_STATE: StorageSchema = {
   aiModelId: "Qwen2.5-3B-Instruct-q4f16_1-MLC",
   openTabNextToCurrent: false,
   deferGroupingUntilSeen: false,
+  leaveOtherGroupsAlone: false,
   sortGroupsAlphabetically: false,
   sortGroupsDirection: "asc",
   indexGroupTitles: false,

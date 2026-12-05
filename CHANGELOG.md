@@ -11,6 +11,15 @@ for those.
 
 ## [Unreleased]
 
+### Added
+
+- "Leave other groups alone" setting (off by default). When on, tabs in groups
+  Auto Tab Groups did not create — ones you made by hand, or ones another
+  extension manages and names per session — are never moved out, not even by
+  "Group Tabs". Without it, every page such a tab loaded pulled it into its
+  domain group, which emptied and closed the other extension's group. Ungrouped
+  tabs and tabs in Auto Tab Groups' own groups are grouped as before (refs [#96]).
+
 ## [3.15.5]
 
 ### Fixed

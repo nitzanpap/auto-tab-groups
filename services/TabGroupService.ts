@@ -166,7 +166,7 @@ class TabGroupServiceSimplified {
         console.log(
           `[TabGroupService] Tab ${tabId} matches blacklist rule "${blacklistMatch.name}", skipping grouping`
         )
-        if (tab.groupId && tab.groupId !== -1) {
+        if (tab.groupId && tab.groupId !== -1 && !(await this.isInForeignGroup(tab))) {
           await withTabEditRetry(() => browser.tabs.ungroup([tabId]))
         }
         return false
@@ -291,6 +291,19 @@ class TabGroupServiceSimplified {
     } catch {
       return false
     }
+  }
+
+  /**
+   * Whether a tab sits in a group this extension did not build and the user
+   * asked us to leave such groups alone. Always false while that setting is
+   * off, without any lookup. Inherits isOwnGroupId's lean towards "not ours",
+   * so a group that disappears mid-read is left alone.
+   */
+  private async isInForeignGroup(tab: Browser.tabs.Tab): Promise<boolean> {
+    if (!tabGroupState.leaveOtherGroupsAlone) return false
+    if (!tab.groupId || tab.groupId === -1) return false
+    if (!browser.tabGroups) return false
+    return !(await this.isOwnGroupId(tab.groupId))
   }
 
   /**
@@ -615,6 +628,17 @@ class TabGroupServiceSimplified {
     }
 
     const existingGroup = await this.findGroupByTitle(expectedTitle, tab.windowId!)
+
+    // With "Leave other groups alone" on, never take a tab out of a group
+    // someone else built: another extension's session group or one the user
+    // made by hand (#96). Only checked when the tab would actually leave its
+    // group, so the common cases (ungrouped, or already in the right group)
+    // cost no extra lookups.
+    const alreadyInTarget = existingGroup !== null && tab.groupId === existingGroup.id
+    if (!alreadyInTarget && (await this.isInForeignGroup(tab))) {
+      console.log(`[TabGroupService] Tab ${tabId} is in a group we did not build, leaving it alone`)
+      return false
+    }
 
     if (existingGroup) {
       if (tab.groupId === existingGroup.id) {

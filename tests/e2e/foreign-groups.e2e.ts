@@ -3,7 +3,8 @@
  *
  * Another extension's group cannot be put on the protected list when it is
  * named per session, so the minimum-tabs threshold has to recognise it as
- * something Auto Tab Groups did not build and leave it standing (#96).
+ * something Auto Tab Groups did not build and leave it standing (#96). With
+ * "Leave other groups alone" on, regular grouping leaves it standing too.
  *
  * A group made here with chrome.tabs.group is indistinguishable from one
  * another extension makes — the API is the same one they call.
@@ -17,14 +18,17 @@ import {
   enableAutoGroup,
   getExtensionId,
   getTabGroups,
+  getTabs,
   launchExtensionContext,
   openPopup,
+  sendMessage,
   setGroupByMode,
   setMinimumTabs,
   TEST_URLS,
   ungroupAllTabs,
   waitForGroup,
-  waitForGroups
+  waitForGroups,
+  waitForTabInGroup
 } from "./helpers/extension-helpers"
 
 let context: BrowserContext
@@ -68,6 +72,7 @@ test.beforeEach(async () => {
 
 test.afterEach(async () => {
   if (popupPage && !popupPage.isClosed()) {
+    await sendMessage(popupPage, "toggleLeaveOtherGroupsAlone", { enabled: false })
     await disableAutoGroup(popupPage)
     await setMinimumTabs(popupPage, 1)
     await ungroupAllTabs(popupPage)
@@ -129,6 +134,38 @@ test.describe("Groups created by other extensions", () => {
       const moved = tabs.find(tab => tab.url.includes("httpbin.org"))
       expect(moved?.groupId).toBe(foreignGroupId)
     }).toPass()
+
+    await foreignTab.close()
+  })
+
+  test("with other groups left alone, a tab of theirs reaching a domain we group stays put", async () => {
+    await sendMessage(popupPage, "toggleLeaveOtherGroupsAlone", { enabled: true })
+
+    const foreignTab = await createTab(context, TEST_URLS.domain3)
+    const foreignGroupId = await createForeignGroup(
+      popupPage,
+      SESSION_TITLE,
+      "jsonplaceholder.typicode.com"
+    )
+
+    await createTab(context, TEST_URLS.domain1)
+    await enableAutoGroup(popupPage)
+    await waitForGroup(popupPage, "Example")
+
+    // Their tab now belongs, by domain, in our "Example" group
+    await foreignTab.goto(TEST_URLS.domain1Page2)
+
+    // A later example.com tab joining "Example" proves the navigation above
+    // was processed before we look at where their tab ended up
+    await createTab(context, TEST_URLS.domain1Page3)
+    await waitForTabInGroup(popupPage, "example.com/page3", "Example")
+
+    const tabs = await getTabs(popupPage)
+    const theirs = tabs.find(tab => tab.url.includes("example.com/page2"))
+    expect(theirs?.groupId).toBe(foreignGroupId)
+
+    const groups = await getTabGroups(popupPage)
+    expect(groups.find(group => group.id === foreignGroupId)?.title).toBe(SESSION_TITLE)
 
     await foreignTab.close()
   })

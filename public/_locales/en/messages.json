@@ -141,6 +141,14 @@
     "message": "Tabs opened in the background stay next to the tab they came from until you switch to them",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "Leave other groups alone",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "Never move tabs out of groups Auto Tab Groups didn't create, such as ones you made by hand or another extension manages",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "Move tab to its group's window",
     "description": "Right-click menu: send this tab to the window where its group already is."

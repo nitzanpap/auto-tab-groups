@@ -141,6 +141,14 @@
     "message": "在后台打开的标签页会留在来源标签页旁边,直到你切换过去",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "不改动其他分组",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "不会把标签页移出非 Auto Tab Groups 创建的分组，例如你手动创建的或由其他扩展管理的分组",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "将标签页移到其分组所在的窗口",
     "description": "Right-click menu: send this tab to the window where its group already is."

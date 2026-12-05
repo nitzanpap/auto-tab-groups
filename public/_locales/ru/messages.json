@@ -141,6 +141,14 @@
     "message": "Вкладки, открытые в фоне, остаются рядом с исходной, пока вы на них не перейдёте",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "Не трогать чужие группы",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "Вкладки не переносятся из групп, которые создало не Auto Tab Groups: сделанных вами вручную или управляемых другим расширением",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "Переместить вкладку в окно её группы",
     "description": "Right-click menu: send this tab to the window where its group already is."
