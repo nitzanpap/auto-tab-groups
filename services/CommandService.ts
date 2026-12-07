@@ -17,6 +17,8 @@ export const COMMANDS = {
   GROUP_ALL_TABS: "group-all-tabs",
   UNGROUP_ALL_TABS: "ungroup-all-tabs",
   TOGGLE_COLLAPSE: "toggle-collapse",
+  COLLAPSE_ALL: "collapse-all-groups",
+  EXPAND_ALL: "expand-all-groups",
   MOVE_TO_GROUP_WINDOW: "move-tab-to-group-window"
 } as const
 
@@ -54,6 +56,14 @@ export async function handleCommand(command: string): Promise<boolean> {
 
     case COMMANDS.TOGGLE_COLLAPSE:
       await tabGroupService.toggleAllGroupsCollapse()
+      return true
+
+    case COMMANDS.COLLAPSE_ALL:
+      await tabGroupService.collapseAllGroups()
+      return true
+
+    case COMMANDS.EXPAND_ALL:
+      await tabGroupService.expandAllGroups()
       return true
 
     case COMMANDS.MOVE_TO_GROUP_WINDOW: {

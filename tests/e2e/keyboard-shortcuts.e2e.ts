@@ -23,7 +23,9 @@ const OWN_COMMANDS = [
   "toggle-auto-grouping",
   "group-all-tabs",
   "ungroup-all-tabs",
-  "toggle-collapse"
+  "toggle-collapse",
+  "collapse-all-groups",
+  "expand-all-groups"
 ]
 
 test.beforeAll(async () => {

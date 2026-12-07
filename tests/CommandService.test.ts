@@ -11,21 +11,30 @@ vi.mock("../utils/storage", () => ({
   groupColorMapping: { getValue: vi.fn().mockResolvedValue({}) }
 }))
 
-const { groupAllTabs, groupAllTabsManually, ungroupAllTabs, toggleAllGroupsCollapse } = vi.hoisted(
-  () => ({
-    groupAllTabs: vi.fn(),
-    groupAllTabsManually: vi.fn(),
-    ungroupAllTabs: vi.fn(),
-    toggleAllGroupsCollapse: vi.fn()
-  })
-)
+const {
+  groupAllTabs,
+  groupAllTabsManually,
+  ungroupAllTabs,
+  toggleAllGroupsCollapse,
+  collapseAllGroups,
+  expandAllGroups
+} = vi.hoisted(() => ({
+  groupAllTabs: vi.fn(),
+  groupAllTabsManually: vi.fn(),
+  ungroupAllTabs: vi.fn(),
+  toggleAllGroupsCollapse: vi.fn(),
+  collapseAllGroups: vi.fn(),
+  expandAllGroups: vi.fn()
+}))
 
 vi.mock("../services/TabGroupService", () => ({
   tabGroupService: {
     groupAllTabs,
     groupAllTabsManually,
     ungroupAllTabs,
-    toggleAllGroupsCollapse
+    toggleAllGroupsCollapse,
+    collapseAllGroups,
+    expandAllGroups
   }
 }))
 
@@ -43,6 +52,8 @@ describe("CommandService", () => {
     groupAllTabsManually.mockResolvedValue(true)
     ungroupAllTabs.mockResolvedValue(true)
     toggleAllGroupsCollapse.mockResolvedValue({ isCollapsed: true })
+    collapseAllGroups.mockResolvedValue(true)
+    expandAllGroups.mockResolvedValue(true)
     tabGroupState.updateFromStorage(DEFAULT_STATE)
   })
 
@@ -63,6 +74,18 @@ describe("CommandService", () => {
   it("should toggle collapse", async () => {
     expect(await handleCommand(COMMANDS.TOGGLE_COLLAPSE)).toBe(true)
     expect(toggleAllGroupsCollapse).toHaveBeenCalledTimes(1)
+  })
+
+  it("should collapse all groups", async () => {
+    expect(await handleCommand(COMMANDS.COLLAPSE_ALL)).toBe(true)
+    expect(collapseAllGroups).toHaveBeenCalledTimes(1)
+    expect(expandAllGroups).not.toHaveBeenCalled()
+  })
+
+  it("should expand all groups", async () => {
+    expect(await handleCommand(COMMANDS.EXPAND_ALL)).toBe(true)
+    expect(expandAllGroups).toHaveBeenCalledTimes(1)
+    expect(collapseAllGroups).not.toHaveBeenCalled()
   })
 
   describe("toggle auto-grouping", () => {
@@ -98,6 +121,8 @@ describe("CommandService", () => {
     expect(groupAllTabsManually).not.toHaveBeenCalled()
     expect(ungroupAllTabs).not.toHaveBeenCalled()
     expect(toggleAllGroupsCollapse).not.toHaveBeenCalled()
+    expect(collapseAllGroups).not.toHaveBeenCalled()
+    expect(expandAllGroups).not.toHaveBeenCalled()
     expect(saveAllStorage).not.toHaveBeenCalled()
   })
 })

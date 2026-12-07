@@ -121,6 +121,14 @@
     "message": "折叠或展开所有分组",
     "description": "Keyboard command description: collapse or expand every group."
   },
+  "commandCollapseAll": {
+    "message": "折叠所有分组",
+    "description": "Keyboard command description: collapse every group."
+  },
+  "commandExpandAll": {
+    "message": "展开所有分组",
+    "description": "Keyboard command description: expand every group."
+  },
   "settingKeyboardShortcuts": {
     "message": "键盘快捷键",
     "description": "Label for the keyboard shortcuts row in advanced settings."
