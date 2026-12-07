@@ -59,6 +59,12 @@ export default defineConfig({
         "toggle-collapse": {
           description: "__MSG_commandToggleCollapse__"
         },
+        "collapse-all-groups": {
+          description: "__MSG_commandCollapseAll__"
+        },
+        "expand-all-groups": {
+          description: "__MSG_commandExpandAll__"
+        },
         "move-tab-to-group-window": {
           description: "__MSG_commandMoveToGroupWindow__"
         }

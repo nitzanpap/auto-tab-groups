@@ -11,6 +11,15 @@ for those.
 
 ## [Unreleased]
 
+## [3.16.0]
+
+### Added
+
+- "Collapse all groups" and "Expand all groups" keyboard shortcuts. Like the
+  other shortcuts they ship unassigned: nothing is bound until you pick keys in
+  the browser's shortcuts page. They do the same as the popup's Collapse all and
+  Expand all buttons ([#114]).
+
 ## [3.15.5]
 
 ### Fixed
@@ -244,7 +253,8 @@ for those.
 - Tab groups for internationalized domains showed punycode — `Xn--mnchen-3ya`
   instead of `München` ([#75], closes [#74]).
 
-[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.15.5...HEAD
+[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.0...HEAD
+[3.16.0]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.0
 [3.15.5]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.15.5
 [3.15.4]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.15.4
 [3.15.3]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.15.3
@@ -297,3 +307,4 @@ for those.
 [#104]: https://github.com/nitzanpap/auto-tab-groups/pull/104
 [#109]: https://github.com/nitzanpap/auto-tab-groups/issues/109
 [#110]: https://github.com/nitzanpap/auto-tab-groups/pull/110
+[#114]: https://github.com/nitzanpap/auto-tab-groups/pull/114
