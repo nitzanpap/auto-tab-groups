@@ -42,7 +42,10 @@ jobs:
 
   e2e:
     name: End-to-end tests
-    runs-on: ubuntu-latest
+    # ponytail: pinned because ubuntu-latest moved to 26.04, where
+    # `playwright install --with-deps` has no Chromium build yet. Back to
+    # ubuntu-latest once a Playwright release supports 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
