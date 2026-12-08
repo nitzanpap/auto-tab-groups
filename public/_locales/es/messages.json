@@ -149,6 +149,14 @@
     "message": "Las pestañas abiertas en segundo plano permanecen junto a la pestaña de origen hasta que cambies a ellas",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "No tocar otros grupos",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "Nunca saca pestañas de grupos que Auto Tab Groups no creó, como los que hiciste a mano o los que gestiona otra extensión",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "Mover la pestaña a la ventana de su grupo",
     "description": "Right-click menu: send this tab to the window where its group already is."

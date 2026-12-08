@@ -33,6 +33,8 @@ export type MessageAction =
   | "toggleOpenTabNextToCurrent"
   | "getDeferGroupingUntilSeen"
   | "toggleDeferGroupingUntilSeen"
+  | "getLeaveOtherGroupsAlone"
+  | "toggleLeaveOtherGroupsAlone"
   | "getSortGroupsAlphabetically"
   | "toggleSortGroupsAlphabetically"
   | "getSortGroupsDirection"
@@ -88,6 +90,7 @@ export interface SimpleMessage extends BaseMessage {
     | "getMinimumTabsForGroup"
     | "getOpenTabNextToCurrent"
     | "getDeferGroupingUntilSeen"
+    | "getLeaveOtherGroupsAlone"
     | "getSortGroupsAlphabetically"
     | "getSortGroupsDirection"
     | "getIndexGroupTitles"
@@ -185,6 +188,14 @@ export interface ToggleOpenTabNextToCurrentMessage extends BaseMessage {
  */
 export interface ToggleDeferGroupingMessage extends BaseMessage {
   action: "toggleDeferGroupingUntilSeen"
+  enabled: boolean
+}
+
+/**
+ * Toggle leaving groups this extension did not create alone
+ */
+export interface ToggleLeaveOtherGroupsMessage extends BaseMessage {
+  action: "toggleLeaveOtherGroupsAlone"
   enabled: boolean
 }
 

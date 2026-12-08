@@ -149,6 +149,14 @@
     "message": "לשוניות שנפתחות ברקע נשארות ליד הלשונית שממנה נפתחו עד שתעברו אליהן",
     "description": "Help text for the wait-until-viewed toggle."
   },
+  "settingLeaveOtherGroups": {
+    "message": "לא לגעת בקבוצות אחרות",
+    "description": "Label for the toggle that stops the extension moving tabs out of groups it did not create."
+  },
+  "settingLeaveOtherGroupsHelp": {
+    "message": "כרטיסיות לעולם לא יוצאו מקבוצות ש-Auto Tab Groups לא יצר, כמו קבוצות שיצרת ידנית או שמנהלת הרחבה אחרת",
+    "description": "Help text for the leave-other-groups-alone toggle."
+  },
   "contextMenuMoveToGroupWindow": {
     "message": "העבר את הלשונית לחלון של הקבוצה שלה",
     "description": "Right-click menu: send this tab to the window where its group already is."
