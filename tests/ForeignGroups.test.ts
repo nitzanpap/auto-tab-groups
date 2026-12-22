@@ -216,7 +216,10 @@ describe("Groups created by others", () => {
           { id: FOREIGN_GROUP_ID, title: "Fix the login bug" },
           { id: GITHUB_GROUP_ID, title: "Github" }
         ],
-        [tab(1, "https://github.com/org/repo", FOREIGN_GROUP_ID)],
+        [
+          tab(1, "https://github.com/org/repo", FOREIGN_GROUP_ID),
+          tab(2, "https://github.com/other", GITHUB_GROUP_ID)
+        ],
         ["Github"]
       )
 
@@ -254,7 +257,10 @@ describe("Groups created by others", () => {
           { id: OWN_GROUP_ID, title: "Example" },
           { id: GITHUB_GROUP_ID, title: "Github" }
         ],
-        [tab(1, "https://github.com/org/repo", OWN_GROUP_ID)],
+        [
+          tab(1, "https://github.com/org/repo", OWN_GROUP_ID),
+          tab(2, "https://github.com/other", GITHUB_GROUP_ID)
+        ],
         ["Example", "Github"]
       )
 
