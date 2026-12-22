@@ -28,6 +28,11 @@ for those.
 - Changing any setting no longer makes the extension forget group colors,
   including ones you picked by hand, or turn its AI features back off after
   the next restart.
+- In Zen, a new tab could vanish from the workspace you were in. Zen keeps all
+  workspaces in one window and gives extensions every workspace's tab groups,
+  so the extension could file the tab into a group of the same name in another
+  workspace, and Zen moved the tab there. Grouping now only uses groups that
+  have a tab in the workspace in view.
 
 ## [3.16.0]
 

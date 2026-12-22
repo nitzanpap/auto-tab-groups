@@ -621,7 +621,7 @@ class TabGroupServiceSimplified {
       return false
     }
 
-    const existingGroup = await this.findGroupByTitle(expectedTitle, tab.windowId!)
+    const existingGroup = await this.findGroupByTitle(expectedTitle, tab.windowId!, tab.groupId)
 
     if (existingGroup) {
       if (tab.groupId === existingGroup.id) {
@@ -795,25 +795,41 @@ class TabGroupServiceSimplified {
   }
 
   /**
-   * Finds an existing group by title
+   * Finds an existing group by title, among groups with a tab tabs.query can
+   * see.
+   *
+   * Zen keeps every workspace in one window: tabGroups.query returns all
+   * their groups, while tabs.query only sees the workspace in view. Filing a
+   * tab into another workspace's group moves the tab there, out of sight.
+   * Elsewhere every group has visible tabs, so nothing changes.
+   *
+   * The group the tab is already in wins without a check: it is where the tab
+   * belongs, even when its workspace is out of view.
    */
   async findGroupByTitle(
     title: string,
-    windowId: number
+    windowId: number,
+    currentGroupId?: number
   ): Promise<Browser.tabGroups.TabGroup | null> {
     try {
       if (!browser.tabGroups) return null
 
       const groups = await browser.tabGroups.query({ windowId })
-      return (
-        groups.find(group => {
-          if (group.title === title) return true
-          if (tabGroupState.indexGroupTitles) {
-            return stripIndexPrefix(group.title || "") === title
-          }
-          return false
-        }) || null
-      )
+      const matches = groups.filter(group => {
+        if (group.title === title) return true
+        if (tabGroupState.indexGroupTitles) {
+          return stripIndexPrefix(group.title || "") === title
+        }
+        return false
+      })
+      const current = matches.find(group => group.id === currentGroupId)
+      if (current) return current
+
+      for (const group of matches) {
+        const tabs = await browser.tabs.query({ windowId, groupId: group.id })
+        if (tabs.length > 0) return group
+      }
+      return null
     } catch (error) {
       console.error(`[TabGroupService] Error finding group:`, error)
       return null

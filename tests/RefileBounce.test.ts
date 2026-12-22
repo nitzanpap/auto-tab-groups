@@ -30,6 +30,10 @@ describe("moveTabToGroup when a tab keeps getting pulled out", () => {
       groupId: -1
     }))
     mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Brave", windowId: 1 }])
+    // The Brave group holds one other tab; no ungrouped tabs match
+    mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number } = {}) =>
+      query.groupId === 100 ? [{ id: 99, groupId: 100, windowId: 1 }] : []
+    )
     mockBrowser.tabs.group.mockResolvedValue(100)
   })
 
@@ -65,7 +69,6 @@ describe("moveTabToGroup when a tab keeps getting pulled out", () => {
 
   it("does not count moves that never put the tab in a group", async () => {
     mockBrowser.tabGroups.query.mockResolvedValue([])
-    mockBrowser.tabs.query.mockResolvedValue([])
     tabGroupState.minimumTabsForGroup = 2
     for (let i = 0; i < 5; i++) await pullOutAndRefile(5)
 
