@@ -182,8 +182,9 @@ model the first time (about 250 MB to 900 MB, depending on the model).
 
 1. In AI Features, turn on **Enable AI**, pick a model and click **Load Model**.
 2. **Suggest Groups** proposes groups by topic rather than by site. **Apply**
-   groups those tabs once; **Create Rule** turns a suggestion into a rule, so
-   future tabs follow it.
+   groups those tabs once, and the extension leaves that group alone
+   afterwards, like one you made yourself. **Create Rule** turns a suggestion
+   into a rule instead, so new tabs join the group too.
 3. In the rule editor, **AI Assist** writes a rule from a description such as
    "Group all Google services". Check its patterns before saving.
 
