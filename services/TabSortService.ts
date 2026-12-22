@@ -1,16 +1,17 @@
 /**
- * Handles sorting of tab groups and moving ungrouped tabs to the end.
- * Browser is SSOT — reads current state, computes desired order, applies moves.
+ * Handles sorting of tab groups: pinned tabs, then the sorted groups, then
+ * ungrouped tabs. Browser is SSOT — reads current state, computes desired
+ * order, applies moves.
  *
- * Minimizes visual flash by comparing current order against desired order
- * and only moving groups that are actually out of place.
+ * Minimizes visual flash by moving only groups that are out of their slot.
  */
 
 import { withTabEditRetry } from "../utils/withTabEditRetry"
 import { tabGroupState } from "./TabGroupState"
 
 /**
- * Extended tabGroups API with move() — Chrome-only, not in webextension-polyfill types
+ * tabGroups API with move(), which Chrome and Firefox have but the
+ * webextension-polyfill types lack
  */
 interface TabGroupsWithMove {
   move(groupId: number, moveProperties: { index: number }): Promise<void>
@@ -29,34 +30,45 @@ export function stripIndexPrefix(title: string): string {
   return title.replace(INDEX_PREFIX_PATTERN, "")
 }
 
+/** A window's tabs in tab-strip order */
+async function tabsInStripOrder(windowId: number) {
+  const tabs = await browser.tabs.query({ windowId })
+  return [...tabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+}
+
 /**
- * Compares current group order against desired order by group ID sequence.
- * Returns true if the groups are already in the correct order.
+ * Counts the groups, in desired order, that already sit together right after
+ * the pinned tabs, and returns the tab index just past them. Positions in
+ * tabsByIndex are tab indices, since the query covers the whole window.
  */
-function isAlreadySorted(
-  currentOrder: Array<{ id: number }>,
+function countGroupsInPlace(
+  tabsByIndex: Array<{ groupId?: number; pinned?: boolean }>,
   desiredOrder: Array<{ id: number }>
-): boolean {
-  if (currentOrder.length !== desiredOrder.length) return false
-  return currentOrder.every((group, i) => group.id === desiredOrder[i].id)
+): { placed: number; nextIndex: number } {
+  let i = tabsByIndex.filter(tab => tab.pinned).length
+  let placed = 0
+  while (placed < desiredOrder.length && tabsByIndex[i]?.groupId === desiredOrder[placed].id) {
+    while (tabsByIndex[i]?.groupId === desiredOrder[placed].id) i++
+    placed++
+  }
+  return { placed, nextIndex: i }
 }
 
 class TabSortService {
   /**
    * Sorts tab groups alphabetically by title (A-Z or Z-A) in the current
-   * window, then moves ungrouped non-pinned tabs to the end of the tab
-   * strip. When indexing is enabled, applies numbered prefixes to titles.
+   * window and keeps them right after the pinned tabs, so ungrouped tabs end
+   * up after every group. When indexing is enabled, applies numbered
+   * prefixes to titles.
    *
-   * Optimized: compares current vs desired order and only moves groups
-   * that are actually out of place to minimize visual flash.
-   *
-   * Chrome-only: browser.tabGroups.move() is not available in Firefox.
+   * Only groups are moved, never ungrouped tabs, and a group already in its
+   * slot is not moved.
    */
   async sortGroups(): Promise<void> {
     const tabGroups = browser.tabGroups as unknown as TabGroupsWithMove | undefined
 
     if (!tabGroups?.move) {
-      console.log("[TabSortService] tabGroups.move unavailable (Firefox?), skipping sort")
+      console.log("[TabSortService] tabGroups.move unavailable, skipping sort")
       return
     }
 
@@ -73,12 +85,11 @@ class TabSortService {
       }
 
       // browser.tabGroups.query() does not return groups in visual tab-strip
-      // order (it's stable by creation/ID). To compare against the current
-      // layout, derive visual order from the first tab of each group in
-      // tab-index order. Falls back to queried order if no tabs resolve
-      // groups (e.g., in tests).
-      const allTabs = await browser.tabs.query({ windowId: currentWindow.id })
-      const tabsByIndex = [...allTabs].sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      // order (it's stable by creation/ID). Derive visual order from the
+      // first tab of each group in tab-index order, so groups with the same
+      // title keep their current order. Falls back to queried order if no
+      // tabs resolve groups (e.g., in tests).
+      const tabsByIndex = await tabsInStripOrder(currentWindow.id)
       const groupById = new Map(queriedGroups.map(g => [g.id, g]))
       const visualGroupIds: number[] = []
       const seenGroupIds = new Set<number>()
@@ -134,47 +145,20 @@ class TabSortService {
         }
       }
 
-      // Only move groups if the order actually changed
-      if (sorted.length > 1 && !isAlreadySorted(groups, sorted)) {
-        // Find groups that are out of position and only move those.
-        // We move out-of-place groups to index -1 in desired order.
-        // To maintain correctness, we move ALL groups from the first
-        // mismatch onward — moving only individual groups could leave
-        // gaps or wrong relative order.
-        const firstMismatch = groups.findIndex((group, i) => group.id !== sorted[i].id)
-
-        if (firstMismatch >= 0) {
-          for (let i = firstMismatch; i < sorted.length; i++) {
-            await withTabEditRetry(() => tabGroups.move(sorted[i].id, { index: -1 }))
-            await new Promise(resolve => setTimeout(resolve, 10))
-          }
-        }
+      // Ungrouped tabs are never moved: Firefox puts a tab moved to the end of
+      // the strip into the group sitting last there. Instead, the next group
+      // in sorted order goes right after the groups already in order, which
+      // is always a move to the left. The strip is read again before each
+      // move, since the renames above and other tab events shift tab indices.
+      for (let step = 0; step < sorted.length; step++) {
+        const strip = await tabsInStripOrder(currentWindow.id)
+        const { placed, nextIndex } = countGroupsInPlace(strip, sorted)
+        if (placed === sorted.length) break
+        await withTabEditRetry(() => tabGroups.move(sorted[placed].id, { index: nextIndex }))
+        await new Promise(resolve => setTimeout(resolve, 10))
       }
-
-      await this.moveUngroupedTabsToEnd(currentWindow.id)
     } catch (error) {
       console.error("[TabSortService] Error sorting groups:", error)
-    }
-  }
-
-  /**
-   * Moves all ungrouped, non-pinned tabs to the end of the tab strip.
-   */
-  private async moveUngroupedTabsToEnd(windowId: number): Promise<void> {
-    try {
-      const allTabs = await browser.tabs.query({ windowId })
-      const ungroupedTabs = allTabs.filter(
-        tab => !tab.pinned && (!tab.groupId || tab.groupId === -1)
-      )
-
-      for (const tab of ungroupedTabs) {
-        if (tab.id !== undefined) {
-          await withTabEditRetry(() => browser.tabs.move(tab.id!, { index: -1 }))
-          await new Promise(resolve => setTimeout(resolve, 10))
-        }
-      }
-    } catch (error) {
-      console.error("[TabSortService] Error moving ungrouped tabs:", error)
     }
   }
 

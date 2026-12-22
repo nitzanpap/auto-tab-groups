@@ -11,6 +11,14 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- In Firefox, "Keep groups sorted alphabetically" could put single tabs into
+  whichever group came last. Sorting moved each single tab to the end of the tab
+  bar, and Firefox adds a tab moved there to the group already at the end.
+  Sorting now moves only groups, placing them right after pinned tabs, so single
+  tabs stay ungrouped, keep their order and end up after the groups.
+
 ## [3.16.0]
 
 ### Added

@@ -13,11 +13,64 @@ import { tabGroupState } from "../services/TabGroupState"
 import { stripIndexPrefix, tabSortService } from "../services/TabSortService"
 import { DEFAULT_STATE } from "../types/storage"
 
+type StripEntry = number | "P" | "-"
+type FakeTab = { id: number; groupId: number; pinned: boolean }
+
+// A fake tab strip for the current window. tabs.query reads it and
+// tabGroups.move changes it the way Firefox does, so tests check where tabs
+// end up rather than which calls were made.
+let strip: FakeTab[] = []
+
+/** Sets the window's tabs, left to right: "P" pinned, "-" ungrouped, a number for a tab in that group */
+function setStrip(...entries: StripEntry[]) {
+  strip = entries.map((entry, i) => ({
+    id: 100 + i,
+    groupId: typeof entry === "number" ? entry : -1,
+    pinned: entry === "P"
+  }))
+}
+
+/** The strip as setStrip writes it */
+function currentStrip(): StripEntry[] {
+  return strip.map(tab => (tab.pinned ? "P" : tab.groupId === -1 ? "-" : tab.groupId))
+}
+
+/**
+ * tabGroups.move, throwing where Firefox throws: an index among pinned tabs
+ * or inside another group. Only moves to the left are modelled; Firefox
+ * counts the index differently for moves to the right.
+ */
+async function fakeGroupMove(groupId: number, { index }: { index: number }) {
+  const from = strip.findIndex(tab => tab.groupId === groupId)
+  if (from === -1) throw new Error(`No group ${groupId}`)
+  if (index > from) throw new Error("Unexpected move to the right")
+  const rest = strip.filter(tab => tab.groupId !== groupId)
+  if (rest.filter(tab => tab.pinned).length > index) throw new Error("Index among pinned tabs")
+  const before = rest[index - 1]?.groupId
+  if (before !== undefined && before !== -1 && before === rest[index]?.groupId) {
+    throw new Error("Index in the middle of another group")
+  }
+  const moving = strip.filter(tab => tab.groupId === groupId)
+  strip = [...rest.slice(0, index), ...moving, ...rest.slice(index)]
+}
+
+/** Groups in the current window, given ids 1, 2, 3... in the order passed */
+function setGroups(...titles: Array<string | undefined>) {
+  mockBrowser.tabGroups.query.mockResolvedValue(
+    titles.map((title, i) => ({ id: i + 1, title, windowId: 1 }))
+  )
+}
+
 describe("TabSortService", () => {
   beforeEach(() => {
     tabGroupState.updateFromStorage(DEFAULT_STATE)
     vi.clearAllMocks()
     mockBrowser.windows.getCurrent.mockResolvedValue({ id: 1 })
+    strip = []
+    mockBrowser.tabs.query.mockImplementation(async () =>
+      strip.map((tab, index) => ({ ...tab, index }))
+    )
+    mockBrowser.tabGroups.move.mockImplementation(fakeGroupMove)
   })
 
   describe("stripIndexPrefix", () => {
@@ -48,149 +101,151 @@ describe("TabSortService", () => {
 
   describe("sortGroups", () => {
     it("should sort groups alphabetically by title", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "GitHub", windowId: 1 },
-        { id: 2, title: "Amazon", windowId: 1 },
-        { id: 3, title: "Docs", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("GitHub", "Amazon", "Docs")
+      setStrip(1, 2, 3)
 
       await tabSortService.sortGroups()
 
-      // Should move in alphabetical order: Amazon, Docs, GitHub
-      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(3)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 2, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 3, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(3, 1, { index: -1 })
+      expect(currentStrip()).toEqual([2, 3, 1])
     })
 
     it("should be case-insensitive when sorting", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "zebra", windowId: 1 },
-        { id: 2, title: "Apple", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("zebra", "Apple")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
-      // Apple before zebra (case-insensitive)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 2, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 1, { index: -1 })
+      expect(currentStrip()).toEqual([2, 1])
     })
 
     it("should sort by stripped title when groups already have index prefixes", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "2. GitHub", windowId: 1 },
-        { id: 2, title: "1. Amazon", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("2. GitHub", "1. Amazon")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
-      // Should sort by stripped title: Amazon before GitHub
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 2, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 1, { index: -1 })
+      expect(currentStrip()).toEqual([2, 1])
     })
 
-    it("should not move when there is only one group", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([{ id: 1, title: "Solo", windowId: 1 }])
+    it("should handle groups with undefined titles", async () => {
+      // Empty string sorts before "Alpha"
+      setGroups("Alpha", undefined)
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
-      expect(mockBrowser.tabGroups.move).not.toHaveBeenCalled()
+      expect(currentStrip()).toEqual([2, 1])
     })
 
     it("should not sort when there are no groups", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([])
+      setGroups()
+      setStrip("-", "-")
 
       await tabSortService.sortGroups()
 
       expect(mockBrowser.tabGroups.move).not.toHaveBeenCalled()
     })
 
-    it("should move ungrouped non-pinned tabs to the end after sorting groups", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "A Group", windowId: 1 },
-        { id: 2, title: "B Group", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([
-        { id: 10, groupId: 1, pinned: false },
-        { id: 11, groupId: -1, pinned: false },
-        { id: 12, groupId: 2, pinned: false },
-        { id: 13, groupId: -1, pinned: false },
-        { id: 14, groupId: -1, pinned: true } // pinned — should NOT be moved
-      ])
+    it("should not move when there is only one group and it comes first", async () => {
+      setGroups("Solo")
+      setStrip(1, 1, "-")
 
       await tabSortService.sortGroups()
 
-      // After group moves, ungrouped non-pinned tabs (11, 13) should be moved to end
-      expect(mockBrowser.tabs.move).toHaveBeenCalledWith(11, { index: -1 })
-      expect(mockBrowser.tabs.move).toHaveBeenCalledWith(13, { index: -1 })
-      // Pinned tab should NOT be moved
-      expect(mockBrowser.tabs.move).not.toHaveBeenCalledWith(14, { index: -1 })
+      expect(mockBrowser.tabGroups.move).not.toHaveBeenCalled()
     })
 
-    it("should not move ungrouped tabs that are pinned", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "Group", windowId: 1 },
-        { id: 2, title: "Another", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([
-        { id: 10, groupId: -1, pinned: true },
-        { id: 11, groupId: -1, pinned: true }
-      ])
+    it("should move a lone group in front of an ungrouped tab", async () => {
+      setGroups("Solo")
+      setStrip("-", 1)
+
+      await tabSortService.sortGroups()
+
+      expect(currentStrip()).toEqual([1, "-"])
+    })
+
+    // Firefox puts a tab moved to the end of the strip into the group sitting
+    // last there, so sorting must never move ungrouped tabs itself.
+    it("should never move ungrouped tabs, and leave them in order after the groups", async () => {
+      setGroups("A", "B")
+      setStrip("-", 2, "-", 1, "-")
+      const ungroupedIds = [100, 102, 104]
 
       await tabSortService.sortGroups()
 
       expect(mockBrowser.tabs.move).not.toHaveBeenCalled()
+      expect(currentStrip()).toEqual([1, 2, "-", "-", "-"])
+      expect(strip.filter(tab => tab.groupId === -1).map(tab => tab.id)).toEqual(ungroupedIds)
     })
 
-    it("should handle groups with undefined titles", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 2, title: "Alpha", windowId: 1 },
-        { id: 1, title: undefined, windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+    it("should keep every tab of a multi-tab group together", async () => {
+      setGroups("A", "B", "C")
+      setStrip(1, 1, 3, 2, 2, "-")
 
       await tabSortService.sortGroups()
 
-      // Empty string sorts before "Alpha", so order should be [1, 2]
-      // Current is [2, 1] — needs to move both from mismatch at index 0
-      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(2)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 1, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 2, { index: -1 })
+      expect(currentStrip()).toEqual([1, 1, 2, 2, 3, "-"])
     })
 
-    it("should skip moves when groups are already in correct order", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 2, title: "Amazon", windowId: 1 },
-        { id: 3, title: "Docs", windowId: 1 },
-        { id: 1, title: "GitHub", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+    it("should place groups right after pinned tabs", async () => {
+      setGroups("A", "B")
+      setStrip("P", "P", 2, "-", 1)
 
       await tabSortService.sortGroups()
 
-      // Already in alphabetical order — no moves needed
+      expect(currentStrip()).toEqual(["P", "P", 1, 2, "-"])
+    })
+
+    it("should move only the group out of place when the rest are in order", async () => {
+      setGroups("B", "A", "C", "D")
+      setStrip(1, 2, 3, 4)
+
+      await tabSortService.sortGroups()
+
+      expect(currentStrip()).toEqual([2, 1, 3, 4])
+      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(1)
+    })
+
+    it("should move a new group to its place in one move", async () => {
+      setGroups("B", "C", "D", "Aardvark")
+      setStrip("P", 1, 1, 2, 3, 4, "-")
+
+      await tabSortService.sortGroups()
+
+      expect(currentStrip()).toEqual(["P", 4, 1, 1, 2, 3, "-"])
+      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(1)
+    })
+
+    it("should not move when groups are in order and ungrouped tabs come after them", async () => {
+      setGroups("A", "B")
+      setStrip("P", 1, 2, 2, "-", "-")
+
+      await tabSortService.sortGroups()
+
       expect(mockBrowser.tabGroups.move).not.toHaveBeenCalled()
     })
 
-    it("should only move groups from the first mismatch onward", async () => {
-      // Current: Amazon(2), GitHub(1), Docs(3)
-      // Desired: Amazon(2), Docs(3), GitHub(1)
-      // First mismatch at index 1: only move Docs and GitHub
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 2, title: "Amazon", windowId: 1 },
-        { id: 1, title: "GitHub", windowId: 1 },
-        { id: 3, title: "Docs", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+    it("should read the strip again when it changes before the groups are moved", async () => {
+      tabGroupState.indexGroupTitles = true
+      setGroups("A", "B")
+      setStrip("P", 1, 1, "-", 2)
+      // A tab opens in group A while titles are being renamed
+      mockBrowser.tabGroups.update.mockImplementationOnce(async () => {
+        strip = [...strip.slice(0, 3), { id: 200, groupId: 1, pinned: false }, ...strip.slice(3)]
+      })
 
       await tabSortService.sortGroups()
 
-      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(2)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 3, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 1, { index: -1 })
+      expect(currentStrip()).toEqual(["P", 1, 1, 1, 2, "-"])
+    })
+
+    it("should stop without throwing when a move fails", async () => {
+      setGroups("A", "B", "C")
+      setStrip(3, 2, 1)
+      mockBrowser.tabGroups.move.mockRejectedValueOnce(new Error("Group was closed"))
+
+      await expect(tabSortService.sortGroups()).resolves.toBeUndefined()
+      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(1)
     })
 
     it("should handle errors gracefully without throwing", async () => {
@@ -201,32 +256,32 @@ describe("TabSortService", () => {
   })
 
   describe("sortGroups with Z-A direction", () => {
-    it("should sort groups in reverse alphabetical order when direction is desc", async () => {
+    beforeEach(() => {
       tabGroupState.sortGroupsDirection = "desc"
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "Amazon", windowId: 1 },
-        { id: 2, title: "GitHub", windowId: 1 },
-        { id: 3, title: "Docs", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+    })
+
+    it("should sort groups in reverse alphabetical order when direction is desc", async () => {
+      setGroups("Amazon", "GitHub", "Docs")
+      setStrip(1, 2, 3)
 
       await tabSortService.sortGroups()
 
-      // Z-A order: GitHub(2), Docs(3), Amazon(1)
-      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(3)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 2, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 3, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(3, 1, { index: -1 })
+      expect(currentStrip()).toEqual([2, 3, 1])
+    })
+
+    it("should put ungrouped tabs after the groups in Z-A order too", async () => {
+      setGroups("Amazon", "GitHub")
+      setStrip(1, "-", 2)
+
+      await tabSortService.sortGroups()
+
+      expect(currentStrip()).toEqual([2, 1, "-"])
     })
 
     it("should apply index prefixes in Z-A order when indexing is enabled", async () => {
-      tabGroupState.sortGroupsDirection = "desc"
       tabGroupState.indexGroupTitles = true
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "Amazon", windowId: 1 },
-        { id: 2, title: "GitHub", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("Amazon", "GitHub")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
@@ -236,13 +291,8 @@ describe("TabSortService", () => {
     })
 
     it("should skip moves when groups are already in Z-A order", async () => {
-      tabGroupState.sortGroupsDirection = "desc"
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "GitHub", windowId: 1 },
-        { id: 2, title: "Docs", windowId: 1 },
-        { id: 3, title: "Amazon", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("GitHub", "Docs", "Amazon")
+      setStrip(1, 2, 3)
 
       await tabSortService.sortGroups()
 
@@ -251,53 +301,36 @@ describe("TabSortService", () => {
 
     it("should fall back to A-Z order when direction is asc", async () => {
       tabGroupState.sortGroupsDirection = "asc"
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "GitHub", windowId: 1 },
-        { id: 2, title: "Amazon", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("GitHub", "Amazon")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
-      // A-Z: Amazon(2), GitHub(1)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 2, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 1, { index: -1 })
+      expect(currentStrip()).toEqual([2, 1])
     })
 
     it("should flip A-Z to Z-A when tab-strip order differs from tabGroups.query order", async () => {
       // Regression: tabGroups.query() is stable by creation/ID, not visual
       // tab-strip order. Relying on it caused Z-A (and reverse flips) to no-op
       // after an initial sort had already been applied.
-      tabGroupState.sortGroupsDirection = "desc"
-      // Chrome returned groups in creation order: Youtube(1) then Google(2)
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "Youtube", windowId: 1 },
-        { id: 2, title: "Google", windowId: 1 }
-      ])
+      setGroups("Youtube", "Google")
       // But visually (after a prior A-Z sort) the strip is Google, Youtube
-      mockBrowser.tabs.query.mockResolvedValue([
-        { id: 100, groupId: 2, pinned: false, index: 0 },
-        { id: 101, groupId: 1, pinned: false, index: 1 }
-      ])
+      setStrip(2, 1)
 
       await tabSortService.sortGroups()
 
-      // Visual order is [Google(2), Youtube(1)], desired Z-A is [Youtube(1), Google(2)] —
-      // every position differs, so both groups get moved.
-      expect(mockBrowser.tabGroups.move).toHaveBeenCalledTimes(2)
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(1, 1, { index: -1 })
-      expect(mockBrowser.tabGroups.move).toHaveBeenNthCalledWith(2, 2, { index: -1 })
+      expect(currentStrip()).toEqual([1, 2])
     })
   })
 
   describe("sortGroups with indexing", () => {
-    it("should apply index prefixes after sorting when indexGroupTitles is enabled", async () => {
+    beforeEach(() => {
       tabGroupState.indexGroupTitles = true
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "GitHub", windowId: 1 },
-        { id: 2, title: "Amazon", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+    })
+
+    it("should apply index prefixes after sorting when indexGroupTitles is enabled", async () => {
+      setGroups("GitHub", "Amazon")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
@@ -308,11 +341,8 @@ describe("TabSortService", () => {
 
     it("should not apply index prefixes when indexGroupTitles is disabled", async () => {
       tabGroupState.indexGroupTitles = false
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "GitHub", windowId: 1 },
-        { id: 2, title: "Amazon", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("GitHub", "Amazon")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
@@ -320,8 +350,8 @@ describe("TabSortService", () => {
     })
 
     it("should apply index prefix to single group when indexGroupTitles is enabled", async () => {
-      tabGroupState.indexGroupTitles = true
-      mockBrowser.tabGroups.query.mockResolvedValue([{ id: 1, title: "Solo", windowId: 1 }])
+      setGroups("Solo")
+      setStrip(1)
 
       await tabSortService.sortGroups()
 
@@ -331,16 +361,9 @@ describe("TabSortService", () => {
     })
 
     it("should correctly re-index when a new group is added among already-indexed groups", async () => {
-      tabGroupState.indexGroupTitles = true
       // Simulate: existing groups are already indexed, a new "Extensions" group was just created
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "1. AI", windowId: 1 },
-        { id: 2, title: "2. Comms", windowId: 1 },
-        { id: 3, title: "3. Github", windowId: 1 },
-        { id: 4, title: "4. System", windowId: 1 },
-        { id: 5, title: "Extensions", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("1. AI", "2. Comms", "3. Github", "4. System", "Extensions")
+      setStrip(1, 2, 3, 4, 5)
 
       await tabSortService.sortGroups()
 
@@ -353,16 +376,13 @@ describe("TabSortService", () => {
       // AI and Comms already have correct prefixes — should NOT be updated
       expect(mockBrowser.tabGroups.update).not.toHaveBeenCalledWith(1, expect.anything())
       expect(mockBrowser.tabGroups.update).not.toHaveBeenCalledWith(2, expect.anything())
+      expect(currentStrip()).toEqual([1, 2, 5, 3, 4])
     })
 
     it("should strip old prefixes before re-indexing", async () => {
-      tabGroupState.indexGroupTitles = true
       // Groups with stale/wrong indices
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "3. AI", windowId: 1 },
-        { id: 2, title: "1. Comms", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("3. AI", "1. Comms")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
@@ -372,12 +392,8 @@ describe("TabSortService", () => {
     })
 
     it("should skip title update when title already has correct prefix", async () => {
-      tabGroupState.indexGroupTitles = true
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "1. AI", windowId: 1 },
-        { id: 2, title: "2. Comms", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("1. AI", "2. Comms")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
@@ -386,13 +402,8 @@ describe("TabSortService", () => {
     })
 
     it("should correctly index groups with the same starting letter", async () => {
-      tabGroupState.indexGroupTitles = true
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "Assets", windowId: 1 },
-        { id: 2, title: "AI", windowId: 1 },
-        { id: 3, title: "Amazon", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("Assets", "AI", "Amazon")
+      setStrip(1, 2, 3)
 
       await tabSortService.sortGroups()
 
@@ -403,37 +414,31 @@ describe("TabSortService", () => {
     })
 
     it("should update titles before moving groups", async () => {
-      tabGroupState.indexGroupTitles = true
       const callOrder: string[] = []
       mockBrowser.tabGroups.update.mockImplementation(() => {
         callOrder.push("update")
         return Promise.resolve({})
       })
-      mockBrowser.tabGroups.move.mockImplementation(() => {
+      mockBrowser.tabGroups.move.mockImplementation((groupId: number, props: { index: number }) => {
         callOrder.push("move")
-        return Promise.resolve(undefined)
+        return fakeGroupMove(groupId, props)
       })
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "B", windowId: 1 },
-        { id: 2, title: "A", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("B", "A")
+      setStrip(1, 2)
 
       await tabSortService.sortGroups()
 
       // All updates should come before all moves
       const firstMove = callOrder.indexOf("move")
       const lastUpdate = callOrder.lastIndexOf("update")
+      expect(firstMove).toBeGreaterThan(-1)
       expect(lastUpdate).toBeLessThan(firstMove)
     })
   })
 
   describe("stripAllIndexPrefixes", () => {
     it("should remove prefixes from all groups", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "1. AI", windowId: 1 },
-        { id: 2, title: "2. Communications", windowId: 1 }
-      ])
+      setGroups("1. AI", "2. Communications")
 
       await tabSortService.stripAllIndexPrefixes()
 
@@ -444,10 +449,7 @@ describe("TabSortService", () => {
     })
 
     it("should skip groups that have no prefix", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "AI", windowId: 1 },
-        { id: 2, title: "3. Communications", windowId: 1 }
-      ])
+      setGroups("AI", "3. Communications")
 
       await tabSortService.stripAllIndexPrefixes()
 
@@ -467,15 +469,12 @@ describe("TabSortService", () => {
   describe("applySorting", () => {
     it("should call sortGroups when sortGroupsAlphabetically is enabled", async () => {
       tabGroupState.sortGroupsAlphabetically = true
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: 1, title: "B", windowId: 1 },
-        { id: 2, title: "A", windowId: 1 }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([])
+      setGroups("B", "A")
+      setStrip(1, 2)
 
       await tabSortService.applySorting()
 
-      expect(mockBrowser.tabGroups.move).toHaveBeenCalled()
+      expect(currentStrip()).toEqual([2, 1])
     })
 
     it("should not call sortGroups when sortGroupsAlphabetically is disabled", async () => {
