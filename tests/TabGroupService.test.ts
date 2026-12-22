@@ -15,6 +15,11 @@ vi.mock("../utils/storage", () => ({
 // Import TabGroupService after mocking
 import { tabGroupService } from "../services/TabGroupService"
 
+/** tabs.query for a window where every group holds one tab and no tab is ungrouped */
+async function oneTabPerGroup(query: { groupId?: number } = {}) {
+  return query.groupId === undefined ? [] : [{ id: 999, groupId: query.groupId, windowId: 1 }]
+}
+
 describe("TabGroupService", () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -657,9 +662,75 @@ describe("TabGroupService", () => {
     it("should return group when found by title", async () => {
       const group = { id: 1, title: "Test", windowId: 1 }
       mockBrowser.tabGroups.query.mockResolvedValue([group])
+      mockBrowser.tabs.query.mockResolvedValue([{ id: 10, groupId: 1, windowId: 1 }])
 
       const result = await tabGroupService.findGroupByTitle("Test", 1)
       expect(result).toEqual(group)
+    })
+
+    // Zen keeps every workspace in one window. tabGroups.query returns every
+    // workspace's groups, but tabs.query only sees the workspace in view, so a
+    // group with no tab it can see belongs to another workspace. Filing a tab
+    // into it moves the tab out of the workspace the user is in.
+    it("should skip a group whose tabs tabs.query can't see", async () => {
+      mockBrowser.tabGroups.query.mockResolvedValue([
+        { id: 1, title: "System", windowId: 1 },
+        { id: 2, title: "System", windowId: 1 }
+      ])
+      mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+        query.groupId === 2 ? [{ id: 20, groupId: 2, windowId: 1 }] : []
+      )
+
+      const result = await tabGroupService.findGroupByTitle("System", 1)
+      expect(result?.id).toBe(2)
+    })
+
+    it("should start a new group rather than file a tab into one it can't see", async () => {
+      tabGroupState.updateFromStorage({ ...DEFAULT_STATE, autoGroupingEnabled: true })
+      const tab = { id: 1, url: "https://example.com", pinned: false, windowId: 1, groupId: -1 }
+      mockBrowser.tabs.get.mockResolvedValue(tab)
+      mockBrowser.tabGroups.query.mockResolvedValue([{ id: 5, title: "Example", windowId: 1 }])
+      mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+        query.groupId === undefined ? [tab] : []
+      )
+      mockBrowser.tabs.group.mockResolvedValue(6)
+
+      await tabGroupService.handleTabUpdate(1)
+
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 5 })
+      )
+    })
+
+    // In Zen, a tab updating in a workspace out of view can't see its own
+    // group. It must stay there, not be pulled into this workspace's group.
+    it("should leave a tab in its own group without checking that group", async () => {
+      tabGroupState.updateFromStorage({ ...DEFAULT_STATE, autoGroupingEnabled: true })
+      const tab = { id: 1, url: "https://example.com/next", pinned: false, windowId: 1, groupId: 5 }
+      mockBrowser.tabs.get.mockResolvedValue(tab)
+      mockBrowser.tabGroups.query.mockResolvedValue([
+        { id: 5, title: "Example", windowId: 1 },
+        { id: 7, title: "Example", windowId: 1 }
+      ])
+      mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+        query.groupId === 7 ? [{ id: 2, groupId: 7, windowId: 1 }] : []
+      )
+
+      await tabGroupService.handleTabUpdate(1)
+
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+      expect(mockBrowser.tabs.query).not.toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 5 })
+      )
+    })
+
+    it("should return null when the only match has no tab tabs.query can see", async () => {
+      mockBrowser.tabGroups.query.mockResolvedValue([{ id: 1, title: "System", windowId: 1 }])
+      mockBrowser.tabs.query.mockResolvedValue([])
+
+      const result = await tabGroupService.findGroupByTitle("System", 1)
+      expect(result).toBe(null)
     })
 
     it("should return null when group not found", async () => {
@@ -976,6 +1047,7 @@ describe("TabGroupService", () => {
         autoGroupingEnabled: true,
         openTabNextToCurrent: true
       })
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
     })
 
     it("should position tab next to opener when opener is in the same group", async () => {
@@ -1005,7 +1077,7 @@ describe("TabGroupService", () => {
 
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
 
       await tabGroupService.handleTabUpdate(2)
 
@@ -1026,7 +1098,7 @@ describe("TabGroupService", () => {
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
 
       await tabGroupService.handleTabUpdate(2)
 
@@ -1060,7 +1132,7 @@ describe("TabGroupService", () => {
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
 
       await tabGroupService.handleTabUpdate(2)
 
@@ -1084,7 +1156,7 @@ describe("TabGroupService", () => {
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
 
       const result = await tabGroupService.handleTabUpdate(2)
 
@@ -1119,7 +1191,7 @@ describe("TabGroupService", () => {
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
       mockBrowser.tabs.move.mockRejectedValue(new Error("Tabs cannot be edited right now"))
 
       const result = await tabGroupService.handleTabUpdate(2)
@@ -1154,7 +1226,7 @@ describe("TabGroupService", () => {
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
 
       await tabGroupService.handleTabUpdate(2)
 
@@ -1223,7 +1295,7 @@ describe("TabGroupService", () => {
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
       mockBrowser.tabs.group.mockResolvedValue(100)
-      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockImplementation(oneTabPerGroup)
 
       await tabGroupService.handleTabUpdate(2)
 
