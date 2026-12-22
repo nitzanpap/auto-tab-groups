@@ -29,10 +29,17 @@ function stubWebLlmForFirefox(): Plugin {
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   manifestVersion: 3,
-  // Keep local test output and agent notes out of the Firefox sources zip.
+  // Keep local test output, agent notes and the feedback-form export (users'
+  // emails) out of the Firefox sources zip. It packs git-ignored files too.
   // Appended to WXT's defaults (node_modules, dotfiles, .output).
   zip: {
-    excludeSources: ["coverage/**", "playwright-report/**", "test-results/**", "AGENTS.md"]
+    excludeSources: [
+      "coverage/**",
+      "playwright-report/**",
+      "test-results/**",
+      "AGENTS.md",
+      "docs/users-feedback.csv"
+    ]
   },
   vite: ({ browser }) => ({
     plugins: browser === "firefox" ? [stubWebLlmForFirefox()] : []
