@@ -27,13 +27,17 @@ if (changeInfo.pinned === false) {
 
 ## Groups Excluded From Auto-Grouping
 
-Auto-grouping never touches a group whose title is on the excluded list. The
-list is always explicit — the extension does not try to work out which groups
-you made yourself.
+Auto-grouping never touches a group whose title is on the excluded list.
+
+Since 3.16.1 the extension also leaves alone any group it didn't create: one
+whose title isn't `System`, an enabled rule's name, a title it has produced
+before, or the title one of the group's tabs would be filed under. The list is
+for everything else, such as a hand-made group with a title the extension
+would produce.
 
 - **Adding**: right-click a tab in the group → "Exclude group from auto-grouping".
 - **Removing**: the popup and sidebar list every excluded group; removing one
-  hands it straight back to auto-grouping.
+  hands it back to auto-grouping if it's a group the extension would create.
 - **At install**: groups that already existed the first time the extension runs
   are excluded automatically. A group present before the extension has ever run
   cannot have been created by it, so this needs no guesswork — it stops a fresh
@@ -95,7 +99,7 @@ Only its timing moves.
 
 ## Keyboard Shortcuts
 
-The extension registers four commands, plus the browser's built-in "open the
+The extension registers these commands, plus the browser's built-in "open the
 popup":
 
 | Command | Does |
@@ -103,7 +107,10 @@ popup":
 | Turn auto-grouping on or off | Same as the Auto-Group Mode toggle |
 | Group all tabs now | Same as the Group Tabs button |
 | Ungroup all tabs | Same as the Ungroup All button |
-| Collapse or expand all groups | Same as Collapse All / Expand All |
+| Collapse or expand all groups | Collapses all groups, or expands them if all are collapsed |
+| Collapse all groups | Same as the Collapse All button |
+| Expand all groups | Same as the Expand All button |
+| Move tab to its group's window | Same as the right-click item |
 
 **No keys are assigned.** The manifest suggests none deliberately, so installing
 the extension never takes a shortcut you already use, and nothing fires until
