@@ -245,6 +245,25 @@ describe("Color Persistence", () => {
       )
     })
 
+    // The mapping doubles as the record of which groups are ours, so writing
+    // someone else's group into it would make us start managing that group
+    it("should leave groups we didn't create alone", async () => {
+      colorMappingState = { Example: "blue" }
+      mockBrowser.tabGroups.query.mockResolvedValue([
+        { id: 1, title: "Example", color: "blue" },
+        { id: 3, title: "Fix the login bug", color: "orange" }
+      ])
+      mockBrowser.tabs.query.mockResolvedValue([])
+
+      await tabGroupService.generateNewColors()
+
+      expect(mockBrowser.tabGroups.update).toHaveBeenCalledWith(1, expect.anything())
+      expect(mockBrowser.tabGroups.update).not.toHaveBeenCalledWith(3, expect.anything())
+      expect(spySetValue).not.toHaveBeenCalledWith(
+        expect.objectContaining({ "Fix the login bug": expect.anything() })
+      )
+    })
+
     it("should save new colors to color mapping", async () => {
       colorMappingState = { "Test Group": "blue" }
 

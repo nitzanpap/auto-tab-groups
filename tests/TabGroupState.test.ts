@@ -141,18 +141,27 @@ describe("TabGroupState", () => {
   })
 
   describe("getStorageData", () => {
-    it("should return complete storage schema", () => {
+    it("should return every setting this state manages", () => {
       const data = tabGroupState.getStorageData()
       expect(data).toHaveProperty("autoGroupingEnabled")
       expect(data).toHaveProperty("groupNewTabs")
       expect(data).toHaveProperty("groupByMode")
       expect(data).toHaveProperty("ruleMatchingMode")
       expect(data).toHaveProperty("customRules")
-      expect(data).toHaveProperty("groupColorMapping")
       expect(data).toHaveProperty("minimumTabsForGroup")
       expect(data).toHaveProperty("sortGroupsAlphabetically")
       expect(data).toHaveProperty("sortGroupsDirection")
       expect(data).toHaveProperty("indexGroupTitles")
+    })
+
+    // Every settings save writes this object to storage. A placeholder for
+    // data another service stores would overwrite that data with it.
+    it("should leave out what other services store", () => {
+      const data = tabGroupState.getStorageData()
+      expect(data).not.toHaveProperty("groupColorMapping")
+      expect(data).not.toHaveProperty("aiEnabled")
+      expect(data).not.toHaveProperty("aiProvider")
+      expect(data).not.toHaveProperty("aiModelId")
     })
 
     it("should return current state values", () => {

@@ -11,6 +11,19 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- Tab groups you made yourself under your own name, or that another extension
+  manages, no longer lose their tabs. Grouping used to take a tab out of any
+  group as soon as it loaded a page on a site the extension groups, and adding,
+  editing or deleting a rule, switching the grouping mode or importing rules
+  dissolved every group in the window. Now grouping only moves tabs out of
+  groups the extension could have made, and "Ungroup all" and "Generate new
+  colors" only touch those.
+- Changing any setting no longer makes the extension forget group colors,
+  including ones you picked by hand, or turn its AI features back off after
+  the next restart.
+
 ## [3.16.0]
 
 ### Added

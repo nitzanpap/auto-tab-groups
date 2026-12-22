@@ -156,7 +156,7 @@ describe("Protected groups", () => {
       expect(mockBrowser.tabs.group).toHaveBeenCalled()
     })
 
-    it("should not query groups at all when nothing is protected", async () => {
+    it("should add no group lookup of its own when nothing is protected", async () => {
       mockBrowser.tabs.get.mockResolvedValue({
         id: 1,
         url: "https://example.com",
@@ -170,33 +170,46 @@ describe("Protected groups", () => {
 
       await tabGroupService.handleTabUpdate(1)
 
-      expect(mockBrowser.tabGroups.get).not.toHaveBeenCalled()
+      // The one lookup is the ownership check (ForeignGroups.test.ts)
+      expect(mockBrowser.tabGroups.get).toHaveBeenCalledTimes(1)
     })
   })
 
   describe("ungroupAllTabs", () => {
+    function windowWith(groups: Array<{ id: number; title: string }>, tabs: object[]): void {
+      mockBrowser.tabGroups.query.mockResolvedValue(groups)
+      mockBrowser.tabGroups.get.mockImplementation(async (id: number) =>
+        groups.find(group => group.id === id)
+      )
+      mockBrowser.tabs.query.mockResolvedValue(tabs)
+    }
+
     it("should skip tabs in protected groups", async () => {
       protect("Shopping")
-      mockBrowser.tabGroups.query.mockResolvedValue([
-        { id: PROTECTED_GROUP_ID, title: "Shopping" },
-        { id: 7, title: "Example" }
-      ])
-      mockBrowser.tabs.query.mockResolvedValue([
-        { id: 1, groupId: PROTECTED_GROUP_ID },
-        { id: 2, groupId: 7 }
-      ])
+      windowWith(
+        [
+          { id: PROTECTED_GROUP_ID, title: "Shopping" },
+          { id: 7, title: "Example" }
+        ],
+        [
+          { id: 1, groupId: PROTECTED_GROUP_ID, url: "https://example.com" },
+          { id: 2, groupId: 7, url: "https://example.com" }
+        ]
+      )
 
       await tabGroupService.ungroupAllTabs()
 
       expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([2])
     })
 
-    it("should ungroup everything when nothing is protected", async () => {
-      mockBrowser.tabGroups.query.mockResolvedValue([{ id: 7, title: "Example" }])
-      mockBrowser.tabs.query.mockResolvedValue([
-        { id: 1, groupId: 7 },
-        { id: 2, groupId: 7 }
-      ])
+    it("should ungroup all of our groups when nothing is protected", async () => {
+      windowWith(
+        [{ id: 7, title: "Example" }],
+        [
+          { id: 1, groupId: 7, url: "https://example.com" },
+          { id: 2, groupId: 7, url: "https://example.com/page" }
+        ]
+      )
 
       await tabGroupService.ungroupAllTabs()
 

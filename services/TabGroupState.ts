@@ -84,9 +84,16 @@ class TabGroupState {
   }
 
   /**
-   * Gets the current state for storage (settings only)
+   * Gets the settings this state manages, for saving.
+   *
+   * Leaves out what other services store themselves: every settings save
+   * writes this object, so a placeholder for, say, the group colour mapping
+   * would wipe it.
    */
-  getStorageData(): StorageSchema {
+  getStorageData(): Omit<
+    StorageSchema,
+    "groupColorMapping" | "aiEnabled" | "aiProvider" | "aiModelId"
+  > {
     return {
       autoGroupingEnabled: this.autoGroupingEnabled,
       groupNewTabs: this.groupNewTabs,
@@ -94,7 +101,6 @@ class TabGroupState {
       groupByMode: this.groupByMode,
       ruleMatchingMode: this.ruleMatchingMode,
       customRules: this.getCustomRulesObject(),
-      groupColorMapping: {}, // Color mapping is managed separately
       minimumTabsForGroup: this.minimumTabsForGroup,
       autoCollapseEnabled: this.autoCollapseEnabled,
       autoCollapseDelayMs: this.autoCollapseDelayMs,
@@ -105,11 +111,7 @@ class TabGroupState {
       indexGroupTitles: this.indexGroupTitles,
       hideContextMenu: this.hideContextMenu,
       userLocale: this.userLocale,
-      protectedGroupTitles: this.protectedGroupTitles,
-      // AI settings managed by AiService, pass defaults for storage schema
-      aiEnabled: DEFAULT_STATE.aiEnabled,
-      aiProvider: DEFAULT_STATE.aiProvider,
-      aiModelId: DEFAULT_STATE.aiModelId
+      protectedGroupTitles: this.protectedGroupTitles
     }
   }
 
