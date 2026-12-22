@@ -1,7 +1,7 @@
 # Using Auto Tab Groups
 
 A practical guide to getting the most out of the extension. For every option
-in detail, see [FEATURES.md](FEATURES.md).
+in detail, see the [feature reference](https://github.com/nitzanpap/auto-tab-groups/blob/master/docs/FEATURES.md).
 
 - [What it does out of the box](#what-it-does-out-of-the-box)
 - [Where the controls are](#where-the-controls-are)
@@ -98,7 +98,7 @@ grouping by site.
 | `*` | Catch-all: every tab no other rule took |
 
 More patterns, including hash routes and regular expressions, are in
-[FEATURES.md](FEATURES.md#url-patterns).
+the [feature reference](https://github.com/nitzanpap/auto-tab-groups/blob/master/docs/FEATURES.md#url-patterns).
 
 ### Rule options
 
