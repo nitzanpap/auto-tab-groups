@@ -296,59 +296,14 @@ auto-tab-groups/
 
 ## 🧪 Usage
 
-The extension works automatically in the background, grouping tabs by domain with intelligent name formatting. Click the extension icon in the browser toolbar to:
+The extension groups tabs by site as you browse. Click its toolbar icon, or
+open the sidebar, to change how tabs are grouped, write custom rules, and
+collapse, sort or ungroup groups.
 
-- Toggle automatic grouping
-- Configure grouping options
-- Manually trigger grouping for all tabs
-- Generate new random colors for groups
-- Collapse or expand all groups at once
-- Access advanced settings:
-  - Group by subdomain
-  - Preserve manual color choices
-- Create and manage custom rules for advanced grouping
-- Use AI features for smart grouping and rule generation
-
-### Custom Rules
-
-Create named tab groups that combine multiple domains under a single group:
-
-1. Open the extension popup
-2. Click "Custom Rules" to expand the section
-3. Click "Add New Rule" to create your first rule
-4. Enter a group name (or let the system suggest one)
-5. **Quick add from current tabs**: Select domains from your currently open tabs instead of typing them manually
-6. Choose a color and save
-
-**Example Use Cases**:
-
-- **Communication**: Group `discord.com`, `teams.microsoft.com`, `slack.com` under "Communication"
-- **Development**: Group `github.com`, `stackoverflow.com`, `docs.google.com` under "Dev Tools"
-- **Social Media**: Group `twitter.com`, `facebook.com`, `instagram.com` under "Social"
-
-### Color Management
-
-The extension provides several ways to manage tab group colors:
-
-1. **Automatic Colors**: Each domain gets a consistent color by default
-2. **Manual Customization**:
-   - Right-click any tab group to change its color
-   - The extension can remember your custom color choices
-3. **Random Generation**:
-   - Click "Generate New Colors" to randomly assign new colors
-   - Use the "Preserve manual colors" setting to keep your custom choices when generating new colors
-
-### Group Management
-
-The extension provides convenient ways to manage your tab groups:
-
-1. **Automatic Grouping**:
-   - Tabs are automatically grouped by domain
-   - New tabs are added to existing groups
-2. **Manual Controls**:
-   - Group/Ungroup all tabs with one click
-   - Collapse or expand all groups simultaneously
-   - Right-click groups for individual controls
+**New here? Read the [user guide](docs/USER_GUIDE.md):** what each setting is
+for, custom rules and URL patterns, keeping groups you made yourself, setups
+that work well, and what to check when something looks wrong. Every option is
+described in detail in [docs/FEATURES.md](docs/FEATURES.md).
 
 ---
 
