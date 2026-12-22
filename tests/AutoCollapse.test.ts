@@ -309,7 +309,7 @@ describe("Auto-collapse delay behavior", () => {
  * from TabGroupService.updateTabGroupWithRetry
  */
 async function simulateRetryWithBackoff(
-  mockUpdate: ReturnType<typeof vi.fn>,
+  mockUpdate: () => Promise<unknown>,
   maxRetries: number,
   _initialDelayMs: number
 ): Promise<boolean> {
@@ -337,7 +337,7 @@ async function simulateRetryWithBackoff(
  * Helper to track delay progression for exponential backoff verification
  */
 async function simulateRetryWithBackoffTrackingDelays(
-  mockUpdate: ReturnType<typeof vi.fn>,
+  mockUpdate: () => Promise<unknown>,
   maxRetries: number,
   initialDelayMs: number,
   delaysTracker: number[]

@@ -33,9 +33,9 @@
     "@biomejs/biome": "^2.3.11",
     "@playwright/test": "^1.56.1",
     "@types/chrome": "^0.0.287",
-    "@vitest/coverage-v8": "^3.2.4",
+    "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.9.3",
-    "vitest": "^3.0.0",
+    "vitest": "^4.1.12",
     "wxt": "^0.20.6"
   },
   "keywords": [
