@@ -672,9 +672,10 @@ describe("TabGroupService", () => {
 
   describe("ungroupAllTabs", () => {
     it("should ungroup all grouped tabs", async () => {
+      mockBrowser.tabGroups.get.mockResolvedValue({ id: 100, title: "Example" })
       mockBrowser.tabs.query.mockResolvedValue([
-        { id: 1, groupId: 100 },
-        { id: 2, groupId: 100 },
+        { id: 1, groupId: 100, url: "https://example.com" },
+        { id: 2, groupId: 100, url: "https://example.com/page" },
         { id: 3, groupId: -1 }
       ])
 
@@ -1188,6 +1189,10 @@ describe("TabGroupService", () => {
         return {}
       })
       mockBrowser.tabGroups.query.mockResolvedValue([{ id: 100, title: "Youtube", windowId: 1 }])
+      mockBrowser.tabGroups.get.mockResolvedValue({ id: 100, title: "Youtube", windowId: 1 })
+      mockBrowser.tabs.query.mockResolvedValue([
+        { id: 2, url: "https://youtube.com/watch?v=new", groupId: 100, windowId: 1 }
+      ])
 
       await tabGroupService.handleTabUpdate(2)
 

@@ -17,6 +17,7 @@ import {
   enableAutoGroup,
   getExtensionId,
   getTabGroups,
+  getTabs,
   launchExtensionContext,
   openPopup,
   setGroupByMode,
@@ -24,7 +25,8 @@ import {
   TEST_URLS,
   ungroupAllTabs,
   waitForGroup,
-  waitForGroups
+  waitForGroups,
+  waitForTabInGroup
 } from "./helpers/extension-helpers"
 
 let context: BrowserContext
@@ -67,13 +69,14 @@ test.beforeEach(async () => {
 })
 
 test.afterEach(async () => {
+  // Close the tabs first: "Ungroup All" leaves their groups standing
+  await closeTestTabs(context)
   if (popupPage && !popupPage.isClosed()) {
     await disableAutoGroup(popupPage)
     await setMinimumTabs(popupPage, 1)
     await ungroupAllTabs(popupPage)
     await popupPage.close()
   }
-  await closeTestTabs(context)
 })
 
 test.describe("Groups created by other extensions", () => {
@@ -129,6 +132,51 @@ test.describe("Groups created by other extensions", () => {
       const moved = tabs.find(tab => tab.url.includes("httpbin.org"))
       expect(moved?.groupId).toBe(foreignGroupId)
     }).toPass()
+
+    await foreignTab.close()
+  })
+
+  test("a tab in their group stays when it loads a site we already group", async () => {
+    const foreignTab = await createTab(context, TEST_URLS.domain3)
+    const foreignGroupId = await createForeignGroup(
+      popupPage,
+      SESSION_TITLE,
+      "jsonplaceholder.typicode.com"
+    )
+    await enableAutoGroup(popupPage)
+    await createTab(context, TEST_URLS.domain1)
+    await waitForGroup(popupPage, "Example")
+
+    await foreignTab.goto(TEST_URLS.domain1Page3)
+
+    // A later tab landing in our group shows the earlier navigation was handled
+    await createTab(context, TEST_URLS.domain1Page2)
+    await waitForTabInGroup(popupPage, "example.com/page2", "Example")
+
+    const tabs = await getTabs(popupPage)
+    expect(tabs.find(tab => tab.url.includes("example.com/page3"))?.groupId).toBe(foreignGroupId)
+
+    await foreignTab.close()
+  })
+
+  test("changing the grouping mode leaves their group standing", async () => {
+    const foreignTab = await createTab(context, TEST_URLS.domain3)
+    const foreignGroupId = await createForeignGroup(
+      popupPage,
+      SESSION_TITLE,
+      "jsonplaceholder.typicode.com"
+    )
+    await createTab(context, TEST_URLS.domain1)
+    await enableAutoGroup(popupPage)
+    await waitForGroup(popupPage, "Example")
+
+    // Ungroups everything, then regroups, before it answers
+    await setGroupByMode(popupPage, "subdomain")
+
+    const tabs = await getTabs(popupPage)
+    expect(tabs.find(tab => tab.url.includes("jsonplaceholder"))?.groupId).toBe(foreignGroupId)
+    const groups = await getTabGroups(popupPage)
+    expect(groups.find(group => group.id === foreignGroupId)?.title).toBe(SESSION_TITLE)
 
     await foreignTab.close()
   })

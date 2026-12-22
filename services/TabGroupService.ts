@@ -153,6 +153,13 @@ class TabGroupServiceSimplified {
         return false
       }
 
+      // Same for a group we didn't create: one the user made by hand, or one
+      // another extension manages, often under a title that changes (#96).
+      if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) {
+        console.log(`[TabGroupService] Tab ${tabId} is in a group we didn't create, leaving it`)
+        return false
+      }
+
       // Leave a background tab where it was opened until the user looks at it.
       // forceGrouping bypasses this, so "Group Tabs" still files everything.
       if (!forceGrouping && this.shouldWaitForFirstView(tab)) {
@@ -255,10 +262,12 @@ class TabGroupServiceSimplified {
    * title we have created before, or the title a tab currently in the group
    * would be filed under. Untitled groups are never ours — every group this
    * extension creates gets a title.
+   *
+   * This runs on every URL change of a grouped tab, so the group's tabs are
+   * only fetched when the title alone doesn't settle it.
    */
   private async isOwnGroup(
-    group: Pick<Browser.tabGroups.TabGroup, "title">,
-    tabsInGroup: Browser.tabs.Tab[]
+    group: Pick<Browser.tabGroups.TabGroup, "id" | "title">
   ): Promise<boolean> {
     const title = stripIndexPrefix(group.title || "")
     if (!title) return false
@@ -272,7 +281,7 @@ class TabGroupServiceSimplified {
     // it still recognises our group after its last tab navigates elsewhere.
     if (await getGroupColor(title)) return true
 
-    for (const tab of tabsInGroup) {
+    for (const tab of await browser.tabs.query({ groupId: group.id })) {
       if ((await this.getExpectedGroupTitle(tab)) === title) return true
     }
 
@@ -285,9 +294,7 @@ class TabGroupServiceSimplified {
    */
   private async isOwnGroupId(groupId: number): Promise<boolean> {
     try {
-      const group = await browser.tabGroups.get(groupId)
-      const tabs = await browser.tabs.query({ groupId })
-      return await this.isOwnGroup(group, tabs)
+      return await this.isOwnGroup(await browser.tabGroups.get(groupId))
     } catch {
       return false
     }
@@ -918,10 +925,21 @@ class TabGroupServiceSimplified {
       const tabs = await browser.tabs.query({ currentWindow: true })
       const allGrouped = tabs.filter(tab => tab.groupId && tab.groupId !== -1)
 
-      // "Ungroup All" is still the extension acting, so protected groups survive
-      // it. Users can dissolve one from the browser's own right-click menu.
+      // "Ungroup All" is still the extension acting, so protected groups and
+      // groups we didn't create survive it. Rule edits and mode changes run it
+      // before regrouping. Users can dissolve one from the browser's own menu.
       const protectedGroupIds = await this.getProtectedGroupIds()
-      const groupedTabs = allGrouped.filter(tab => !protectedGroupIds.has(tab.groupId as number))
+      const groupIds = [...new Set(allGrouped.map(tab => tab.groupId as number))]
+      const ownGroupIds = new Set(
+        (
+          await Promise.all(
+            groupIds.map(async id =>
+              !protectedGroupIds.has(id) && (await this.isOwnGroupId(id)) ? id : null
+            )
+          )
+        ).filter(id => id !== null)
+      )
+      const groupedTabs = allGrouped.filter(tab => ownGroupIds.has(tab.groupId as number))
 
       if (groupedTabs.length > 0) {
         const tabIds = groupedTabs.map(tab => tab.id!).filter(id => id !== undefined)
@@ -978,7 +996,7 @@ class TabGroupServiceSimplified {
 
       // The sweep runs over every group in the window, including ones other
       // extensions or the user created — disbanding those is not ours to do.
-      if (!(await this.isOwnGroup(group, tabs))) {
+      if (!(await this.isOwnGroup(group))) {
         console.log(`[TabGroupService] Group "${group.title}" was not created by us, skipping`)
         return false
       }
@@ -1104,6 +1122,12 @@ class TabGroupServiceSimplified {
           continue
         }
 
+        // Someone else's group keeps its colour, and stays out of the mapping,
+        // which doubles as the record of which groups are ours (#96)
+        if (!(await this.isOwnGroup(group))) {
+          continue
+        }
+
         const randomColor = getRandomTabGroupColor()
 
         try {
@@ -1202,8 +1226,7 @@ class TabGroupServiceSimplified {
 
       // The mapping doubles as our ownership ledger — writing a foreign group
       // into it would make us start managing someone else's group (#96).
-      const tabsInGroup = await browser.tabs.query({ groupId: group.id })
-      if (!(await this.isOwnGroup(group, tabsInGroup))) return false
+      if (!(await this.isOwnGroup(group))) return false
 
       if ((await getGroupColor(title)) === group.color) return false
 

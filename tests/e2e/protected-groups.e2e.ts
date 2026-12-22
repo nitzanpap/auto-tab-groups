@@ -1,8 +1,9 @@
 /**
  * E2E Tests: Groups Excluded From Auto-Grouping
  *
- * Protected groups survive auto-grouping, forced grouping and "Ungroup All",
- * and go back to being managed once removed from the list.
+ * Protected groups survive auto-grouping, forced grouping and "Ungroup All".
+ * Groups we'd build ourselves go back to being managed once removed from the
+ * list; hand-made ones with their own title are left alone either way.
  *
  * The install-time seeding is covered in tests/FirstRunService.test.ts —
  * chrome.runtime.reload() unloads an --load-extension extension, so a real
@@ -24,7 +25,8 @@ import {
   setGroupByMode,
   setMinimumTabs,
   TEST_URLS,
-  ungroupAllTabs
+  ungroupAllTabs,
+  waitForTabInGroup
 } from "./helpers/extension-helpers"
 
 let context: BrowserContext
@@ -88,13 +90,14 @@ test.beforeEach(async () => {
 })
 
 test.afterEach(async () => {
+  // Close the tabs first: "Ungroup All" leaves hand-made groups standing
+  await closeTestTabs(context)
   if (popupPage && !popupPage.isClosed()) {
     await disableAutoGroup(popupPage)
     await setProtected(popupPage, [])
     await ungroupAllTabs(popupPage)
     await popupPage.close()
   }
-  await closeTestTabs(context)
 })
 
 test.describe("Protected groups", () => {
@@ -142,20 +145,25 @@ test.describe("Protected groups", () => {
     expect(groups.some(group => group.title === MANUAL_GROUP)).toBe(true)
   })
 
-  test("removing the protection hands the group back to auto-grouping", async () => {
+  // Only a group we'd build ourselves goes back to being managed. A hand-made
+  // group with its own title is left alone either way (foreign-groups.e2e.ts).
+  test("removing the protection hands one of our groups back to auto-grouping", async () => {
     await createTab(context, TEST_URLS.domain1)
-    const ids = await getTabIds(popupPage, "example.com")
-    await createManualGroup(popupPage, MANUAL_GROUP, ids)
-    await setProtected(popupPage, [MANUAL_GROUP])
+    await createTab(context, TEST_URLS.domain2)
+    const ids = [
+      ...(await getTabIds(popupPage, "example.com")),
+      ...(await getTabIds(popupPage, "httpbin.org"))
+    ]
+    await createManualGroup(popupPage, "Example", ids)
+    await setProtected(popupPage, ["Example"])
     await enableAutoGroup(popupPage)
-    await popupPage.waitForTimeout(500)
 
-    await sendMessage(popupPage, "removeProtectedGroup", { title: MANUAL_GROUP })
-    await popupPage.waitForTimeout(1500)
+    // Regroups before it answers
+    await sendMessage(popupPage, "removeProtectedGroup", { title: "Example" })
 
     expect(await getProtected(popupPage)).toEqual([])
-    const groups = await getTabGroups(popupPage)
-    expect(groups.some(group => group.title === "Example")).toBe(true)
+    await waitForTabInGroup(popupPage, "httpbin.org", "Httpbin")
+    await waitForTabInGroup(popupPage, "example.com", "Example")
   })
 
   test("other tabs still get grouped normally around it", async () => {

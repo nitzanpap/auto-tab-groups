@@ -1,8 +1,15 @@
 # Manual Tab Groups Protection
 
-## Status: Deferred
+## Status: Done, without ID tracking
 
-This document describes an issue with how the extension handles user-created tab groups and a proposed solution. Implementation is deferred for future work.
+Fixed by telling our groups apart by title rather than by stored group IDs. A group counts as ours if it is the System group, has an enabled rule's name, has a title we have created before (every group we create records its color under its title), or has the title one of its tabs would be grouped under. See `isOwnGroup` in `services/TabGroupService.ts`.
+
+- The minimum-tabs paths only disband groups that are ours (#96).
+- Automatic grouping and "Group Tabs" never take a tab out of a group that isn't ours.
+- "Ungroup all", the ungroup-then-regroup that rule edits and grouping-mode changes run, and "Generate new colors" only touch our groups.
+- The two cross-window commands ("Consolidate groups", "Move to its group's window") still match groups by title. The user starts those themselves.
+
+A hand-made group under a title we would produce, such as "Github", counts as ours. Title-based ownership survives browser restarts, which was the hard part of the ID-tracking proposal below. The rest of this document is the original write-up, kept for context.
 
 ## Problem Statement
 
