@@ -300,7 +300,7 @@ The extension groups tabs by site as you browse. Click its toolbar icon, or
 open the sidebar, to change how tabs are grouped, write custom rules, and
 collapse, sort or ungroup groups.
 
-**New here? Read the [user guide](docs/USER_GUIDE.md):** what each setting is
+**New here? Read the [user guide](wiki/README.md):** what each setting is
 for, custom rules and URL patterns, keeping groups you made yourself, setups
 that work well, and what to check when something looks wrong. Every option is
 described in detail in [docs/FEATURES.md](docs/FEATURES.md).
