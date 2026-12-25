@@ -221,6 +221,11 @@ class TabGroupServiceSimplified {
     }
   }
 
+  /** Whether a group goes by this title, with or without its sort number */
+  private hasTitle(group: Pick<Browser.tabGroups.TabGroup, "title">, title: string): boolean {
+    return group.title === title || stripIndexPrefix(group.title || "") === title
+  }
+
   /**
    * Whether a group title is on the user's protected list.
    * Titles are compared with any sort-index prefix stripped, so protection
@@ -733,7 +738,30 @@ class TabGroupServiceSimplified {
   }
 
   /**
-   * Groups any ungrouped tabs that match the given group criteria
+   * Whether a tab is only in the catch-all group because the group it belongs
+   * in, now created under this title, didn't exist yet.
+   */
+  private async isWaitingInCatchAll(tab: Browser.tabs.Tab, title: string): Promise<boolean> {
+    const catchAll = await rulesService.findCatchAllRule(tab.url || "", tab.title)
+    if (!catchAll) return false
+
+    try {
+      // Checked before the rules: it settles most tabs, and matching every
+      // rule against every grouped tab is slow
+      const group = await browser.tabGroups.get(tab.groupId)
+      if (!this.hasTitle(group, catchAll.effectiveGroupName || catchAll.name)) return false
+      if (this.hasTitle(group, title) || this.isProtectedTitle(group.title)) return false
+
+      return (await this.getExpectedGroupTitle(tab)) === title
+    } catch {
+      // Group vanished between reads
+      return false
+    }
+  }
+
+  /**
+   * Groups any other tabs that match the given group criteria: ungrouped ones,
+   * and ones the catch-all group was holding until this group existed
    */
   async groupMatchingUngroupedTabs(
     expectedTitle: string,
@@ -748,9 +776,10 @@ class TabGroupServiceSimplified {
       const tabsToGroup: number[] = []
 
       for (const otherTab of allTabs) {
-        if (otherTab.pinned || (otherTab.groupId && otherTab.groupId !== -1)) {
-          continue
-        }
+        if (otherTab.pinned) continue
+
+        const isGrouped = otherTab.groupId && otherTab.groupId !== -1
+        if (isGrouped && !(await this.isWaitingInCatchAll(otherTab, expectedTitle))) continue
 
         // Skip blacklisted tabs
         const blacklisted = await rulesService.findBlacklistMatch(
@@ -981,6 +1010,28 @@ class TabGroupServiceSimplified {
   }
 
   /**
+   * Files a tab under the catch-all rule, if one takes it, after its own group
+   * was disbanded for being too small. A tab the user had put in that group
+   * from elsewhere stays ungrouped.
+   */
+  private async returnToCatchAll(
+    tab: Browser.tabs.Tab,
+    disbanded: Browser.tabGroups.TabGroup
+  ): Promise<void> {
+    const url = tab.url || ""
+    const catchAll = await rulesService.findCatchAllRule(url, tab.title)
+    if (!catchAll || tab.id === undefined) return
+
+    const title = catchAll.effectiveGroupName || catchAll.name
+    if (this.hasTitle(disbanded, title)) return
+    if (!this.hasTitle(disbanded, (await this.getExpectedGroupTitle(tab)) || "")) return
+    if (await rulesService.findBlacklistMatch(url, tab.title)) return
+
+    const ungrouped = { ...tab, groupId: -1 }
+    await this.moveTabToTargetGroup(tab.id, ungrouped, title, catchAll, null, false)
+  }
+
+  /**
    * Check if group should be ungrouped based on threshold
    */
   async checkGroupThreshold(groupId: number): Promise<boolean> {
@@ -994,7 +1045,7 @@ class TabGroupServiceSimplified {
       let customRule: CustomRule | null = null
       const customRules = tabGroupState.getCustomRulesObject()
       for (const rule of Object.values(customRules)) {
-        if (rule.enabled && rule.name === group.title) {
+        if (rule.enabled && this.hasTitle(group, rule.name)) {
           customRule = rule
           break
         }
@@ -1024,6 +1075,9 @@ class TabGroupServiceSimplified {
         const tabIds = tabs.map(tab => tab.id!).filter(id => id !== undefined)
         if (tabIds.length > 0) {
           await withTabEditRetry(() => browser.tabs.ungroup(tabIds as [number, ...number[]]))
+        }
+        for (const tab of tabs) {
+          await this.returnToCatchAll(tab, group)
         }
         return true
       }

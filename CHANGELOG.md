@@ -16,6 +16,12 @@ for those.
 - A rule with both `*` and `**` in its path never matched anything:
   `github.com/*/*/issues/**` was accepted by the rule editor, then did nothing.
   Both now work together, as they already did in the domain part ([#123]).
+- With a catch-all (`*`) rule and a minimum group size, a site's first tab stayed
+  in the catch-all group after the site got a group of its own. Tabs waiting
+  there now move over as soon as their group is created, and go back to the
+  catch-all group if theirs falls below the minimum again ([#124]).
+- With numbered groups, a custom rule's own minimum size was ignored when a tab
+  closed, so a catch-all group with a single tab could be taken apart ([#124]).
 
 ## [3.16.1]
 
@@ -344,3 +350,4 @@ for those.
 [#118]: https://github.com/nitzanpap/auto-tab-groups/pull/118
 [#119]: https://github.com/nitzanpap/auto-tab-groups/pull/119
 [#123]: https://github.com/nitzanpap/auto-tab-groups/pull/123
+[#124]: https://github.com/nitzanpap/auto-tab-groups/pull/124
