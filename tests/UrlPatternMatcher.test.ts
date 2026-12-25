@@ -318,6 +318,47 @@ describe("UrlPatternMatcher", () => {
     })
   })
 
+  describe("match - * combined with ** in a path", () => {
+    const matches = (path: string, pattern: string) =>
+      urlPatternMatcher.match(`https://git.example.com/${path}`, `git.example.com/${pattern}`)
+        .matched
+
+    it("should match a * before the ** (user feedback row 344)", () => {
+      const pattern = "projects/*/repos/*/pull-requests/**"
+
+      expect(matches("projects/ABC/repos/web/pull-requests/12", pattern)).toBe(true)
+      expect(matches("projects/ABC/repos/web/pull-requests/12/diff", pattern)).toBe(true)
+      expect(matches("projects/ABC/repos/web/commits/12", pattern)).toBe(false)
+    })
+
+    it("should match a * after the **", () => {
+      expect(matches("docs/guides/en/v2/intro", "docs/**/v*/intro")).toBe(true)
+      expect(matches("docs/guides/en/latest/intro", "docs/**/v*/intro")).toBe(false)
+      expect(matches("docs/guides/en/v2/intro/more", "docs/**/v*/intro")).toBe(false)
+    })
+
+    it("should keep a single * inside one path segment", () => {
+      expect(matches("projects/a/settings/x", "projects/*/settings/**")).toBe(true)
+      expect(matches("projects/a/b/settings/x", "projects/*/settings/**")).toBe(false)
+    })
+
+    it("should let /**/ stand for no segments, as it does without a *", () => {
+      expect(matches("projects/settings", "projects/**/settings")).toBe(true)
+      expect(matches("projects/a/settings", "projects/*/**/settings")).toBe(true)
+    })
+
+    it("should not count one segment for the * on both sides", () => {
+      expect(matches("a/x/b", "a/*/**/*/b")).toBe(false)
+      expect(matches("a/x/y/b", "a/*/**/*/b")).toBe(true)
+      expect(matches("a/x/y/z/b", "a/*/**/*/b")).toBe(true)
+    })
+
+    it("should accept the pattern in the rule editor", () => {
+      const pattern = "git.example.com/projects/*/repos/*/pull-requests/**"
+      expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(true)
+    })
+  })
+
   describe("match - comprehensive path patterns", () => {
     // Basic path patterns
     it("should match URL with exact path prefix", () => {

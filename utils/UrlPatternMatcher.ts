@@ -163,13 +163,18 @@ class UrlPatternMatcher {
    * @param fullMatch whether the pattern must consume the whole text
    */
   private globMatch(text: string, pattern: string, separator: string, fullMatch: boolean): boolean {
+    return this.globEnd(text, pattern, separator, fullMatch) !== -1
+  }
+
+  /** Where in the text the shortest globMatch ends, or -1 without a match */
+  private globEnd(text: string, pattern: string, separator: string, fullMatch: boolean): number {
     let textIndex = 0
     let patternIndex = 0
     let lastStar = -1
     let starTextIndex = 0
 
     while (textIndex < text.length) {
-      if (!fullMatch && patternIndex === pattern.length) return true
+      if (!fullMatch && patternIndex === pattern.length) return textIndex
 
       if (pattern[patternIndex] === "*") {
         lastStar = patternIndex
@@ -181,17 +186,17 @@ class UrlPatternMatcher {
       } else if (lastStar !== -1) {
         // Give the last "*" one more character — unless that character is the
         // separator, which no single "*" is allowed to cross
-        if (text[starTextIndex] === separator) return false
+        if (text[starTextIndex] === separator) return -1
         starTextIndex++
         textIndex = starTextIndex
         patternIndex = lastStar + 1
       } else {
-        return false
+        return -1
       }
     }
 
     while (patternIndex < pattern.length && pattern[patternIndex] === "*") patternIndex++
-    return patternIndex === pattern.length
+    return patternIndex === pattern.length ? textIndex : -1
   }
 
   /**
@@ -482,6 +487,28 @@ class UrlPatternMatcher {
   }
 
   /**
+   * Matches a path against a "prefix**suffix" pattern, where both halves are
+   * globs and "**" stands for whatever lies between them, "/" included.
+   *
+   * Taking the shortest match at each end leaves "**" the most room, so if
+   * those two overlap, no other pair would fit either.
+   */
+  private matchDoubleStarPath(path: string, prefix: string, suffix: string): boolean {
+    const reverse = (text: string) => text.split("").reverse().join("")
+
+    const prefixLength = this.globEnd(path, prefix, "/", false)
+    if (prefixLength === -1) return false
+
+    const suffixLength = this.globEnd(reverse(path), reverse(suffix), "/", false)
+    if (suffixLength === -1) return false
+
+    // "a/**/b" matches "a/b" too: with nothing between them, both halves
+    // describe the same slash
+    const sharedSlash = prefix.endsWith("/") && suffix.startsWith("/") ? 1 : 0
+    return prefixLength + suffixLength - sharedSlash <= path.length
+  }
+
+  /**
    * Matches path with wildcard support
    */
   matchPathWildcard(path: string, pattern: string): boolean {
@@ -495,13 +522,7 @@ class UrlPatternMatcher {
       const parts = cleanPattern.split("**")
       if (parts.length !== 2) return false
 
-      const prefix = parts[0]
-      const suffix = parts[1]
-
-      if (prefix && !cleanPath.startsWith(prefix)) return false
-      if (suffix && !cleanPath.endsWith(suffix)) return false
-
-      return true
+      return this.matchDoubleStarPath(cleanPath, parts[0], parts[1])
     }
 
     // Handle single * wildcard in path segments (match single segment)
