@@ -25,16 +25,16 @@ for those.
 - With a minimum group size, a rule that names its groups after part of the
   address, using a `{variable}` or a regex, put tabs with different values into
   the same group. When the group for one ticket formed, it also took in the
-  waiting tabs of every other ticket.
+  waiting tabs of every other ticket ([#125]).
 - With numbered groups, a group could lose its name and show only a number, if
   the groups were being numbered at the moment it was created. Groups without a
-  name are no longer numbered.
+  name are no longer numbered ([#125]).
 - Some new tabs stayed in the System group for good instead of joining their
   site's group. A new tab starts out blank and goes to System first, and if its
   real address arrived before that was done, the extension missed it. In Firefox
   this hit links opened from other apps and bookmarks opened in a new tab, even
   with default settings. In Chrome it happened when several tabs opened in a row
-  with "Keep groups sorted alphabetically" on.
+  with "Keep groups sorted alphabetically" on ([#125]).
 
 ## [3.16.1]
 
@@ -364,3 +364,4 @@ for those.
 [#119]: https://github.com/nitzanpap/auto-tab-groups/pull/119
 [#123]: https://github.com/nitzanpap/auto-tab-groups/pull/123
 [#124]: https://github.com/nitzanpap/auto-tab-groups/pull/124
+[#125]: https://github.com/nitzanpap/auto-tab-groups/pull/125
