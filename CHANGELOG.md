@@ -38,16 +38,16 @@ for those.
 - Saving a rule changed its regex patterns to lowercase, which changes what they
   mean: `\S` (anything but a space) became `\s` (a space), so the rule stopped
   matching. Regexes are now saved exactly as typed. One that was already changed
-  has to be typed again.
+  has to be typed again ([#127]).
 - Importing rules dropped each rule's own minimum number of tabs, so restoring a
   backup lost them all. It also named blacklist rules "Unnamed Rule", and the
-  preview said they would be skipped.
+  preview said they would be skipped ([#127]).
 - One damaged rule in an imported file could make the whole import fail, or be
   saved and disturb the order of the others. It is now skipped, and the rest are
-  imported.
+  imported ([#127]).
 - The check that refuses regexes too slow to run on every tab missed some, such
   as ones written in capitals, and accepted a refused one on the second try. It
-  could also hang on a very slow regex itself.
+  could also hang on a very slow regex itself ([#127]).
 
 ## [3.16.1]
 
