@@ -37,6 +37,7 @@ const REFILE_WINDOW_MS = 60_000
 class TabGroupServiceSimplified {
   private recentlyCreatedTabIds = new Set<number>()
   private processingTabs = new Set<number>()
+  private missedUpdates = new Set<number>()
   // ponytail: entries for closed tabs linger until the service worker restarts; tiny
   private refileTimes = new Map<number, number[]>()
   private bulkOperationInProgress = false
@@ -100,23 +101,30 @@ class TabGroupServiceSimplified {
       return false
     }
 
-    // Prevent concurrent processing of the same tab (e.g. onMoved firing
-    // while we are still setting the group title after tabs.group())
+    // Never process the same tab twice at once: that can create duplicate
+    // groups. The update may carry a new address though, such as the real one
+    // of a tab that opened blank, so go over the tab again afterwards.
     if (this.processingTabs.has(tabId)) {
-      console.log(`[TabGroupService] Tab ${tabId} already being processed, skipping`)
+      console.log(`[TabGroupService] Tab ${tabId} already being processed, will check it again`)
+      this.missedUpdates.add(tabId)
       return false
     }
 
+    let result = false
     this.processingTabs.add(tabId)
     try {
-      const result = await this._doHandleTabUpdate(tabId, forceGrouping)
+      result = await this._doHandleTabUpdate(tabId, forceGrouping)
       if (result && !this.bulkOperationInProgress) {
         await tabSortService.applySorting()
       }
-      return result
     } finally {
       this.processingTabs.delete(tabId)
     }
+
+    if (this.missedUpdates.delete(tabId)) {
+      return (await this.handleTabUpdate(tabId)) || result
+    }
+    return result
   }
 
   private async _doHandleTabUpdate(tabId: number, forceGrouping: boolean): Promise<boolean> {
@@ -1145,7 +1153,7 @@ class TabGroupServiceSimplified {
   }
 
   /**
-   * Moves a tab to the correct group
+   * Puts a tab that was moved out of its group back
    */
   async moveTabToGroup(tabId: number): Promise<boolean> {
     // Something else (another extension, a browser feature) can keep pulling
@@ -1161,6 +1169,10 @@ class TabGroupServiceSimplified {
       console.warn(`[TabGroupService] Tab ${tabId} keeps being moved out of its group, leaving it`)
       return false
     }
+
+    // Our own tabs.group() and sorting move tabs too. A move brings no new
+    // address, and going over the tab again for each one could go on forever.
+    if (this.processingTabs.has(tabId)) return false
 
     const refiled = await this.handleTabUpdate(tabId)
     if (refiled) {

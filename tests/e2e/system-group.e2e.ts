@@ -9,8 +9,10 @@
 
 import { type BrowserContext, expect, type Page, test } from "@playwright/test"
 import {
+  addCustomRule,
   closeTestTabs,
   createTab,
+  deleteCustomRule,
   disableAutoGroup,
   enableAutoGroup,
   getExtensionId,
@@ -132,5 +134,66 @@ test.describe("System Group Toggle", () => {
 
     await expect(systemToggle).not.toBeChecked()
     await expect(newTabsToggle).toBeDisabled()
+  })
+})
+
+test.describe("Leaving the System group while groups are being sorted", () => {
+  /** Groups of the open web pages by hostname, with sort numbers left out */
+  const groupsBySite = () =>
+    popupPage.evaluate(async () => {
+      const groups = await chrome.tabGroups.query({})
+      const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })
+      return Object.fromEntries(
+        tabs.map(tab => [
+          new URL(tab.url || "").hostname,
+          groups.find(group => group.id === tab.groupId)?.title?.replace(/^\d+\. /, "")
+        ])
+      )
+    })
+
+  test.beforeEach(async () => {
+    await sendMessage(popupPage, "toggleSortGroupsAlphabetically", { enabled: true })
+    await sendMessage(popupPage, "toggleIndexGroupTitles", { enabled: true })
+  })
+
+  test.afterEach(async () => {
+    // Turns numbering off as well
+    await sendMessage(popupPage, "toggleSortGroupsAlphabetically", { enabled: false })
+  })
+
+  // A new tab starts at about:blank, so it is filed under System before its
+  // real address arrives — often while the sort that follows is still running
+
+  test("every tab reaches its own group when several open in a row", async () => {
+    await enableAutoGroup(popupPage)
+
+    // In reverse, so each new group has to be sorted to the front
+    for (const site of ["zebra", "yankee", "xray", "whiskey", "victor", "uniform"]) {
+      await createTab(context, `https://${site}.com`)
+    }
+
+    await expect.poll(groupsBySite).toEqual({
+      "zebra.com": "Zebra",
+      "yankee.com": "Yankee",
+      "xray.com": "Xray",
+      "whiskey.com": "Whiskey",
+      "victor.com": "Victor",
+      "uniform.com": "Uniform"
+    })
+  })
+
+  test("a second site's tab reaches the catch-all group", async () => {
+    await setMinimumTabs(popupPage, 2)
+    const ruleId = await addCustomRule(popupPage, { name: "Other", domains: ["*"], color: "grey" })
+    await enableAutoGroup(popupPage)
+
+    await createTab(context, TEST_URLS.domain1)
+    await createTab(context, TEST_URLS.domain2)
+
+    try {
+      await expect.poll(groupsBySite).toEqual({ "example.com": "Other", "httpbin.org": "Other" })
+    } finally {
+      await deleteCustomRule(popupPage, ruleId ?? "")
+    }
   })
 })

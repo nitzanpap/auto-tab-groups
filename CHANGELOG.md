@@ -29,6 +29,12 @@ for those.
 - With numbered groups, a group could lose its name and show only a number, if
   the groups were being numbered at the moment it was created. Groups without a
   name are no longer numbered.
+- Some new tabs stayed in the System group for good instead of joining their
+  site's group. A new tab starts out blank and goes to System first, and if its
+  real address arrived before that was done, the extension missed it. In Firefox
+  this hit links opened from other apps and bookmarks opened in a new tab, even
+  with default settings. In Chrome it happened when several tabs opened in a row
+  with "Keep groups sorted alphabetically" on.
 
 ## [3.16.1]
 
