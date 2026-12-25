@@ -112,6 +112,28 @@ describe("Pattern safety", () => {
       }
     })
 
+    it.each([
+      ["written in capitals", "/([A-Z]+)+$/"],
+      ["made of digits", "/(\\d+)+$/"]
+    ])("should refuse a slow regex %s", (_, pattern) => {
+      expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(false)
+    })
+
+    it("should refuse a slow regex every time, though engines speed up repeats", () => {
+      const results = Array.from({ length: 5 }, () => urlPatternMatcher.validatePattern("/(a+)+$/"))
+
+      expect(results.map(result => result.isValid)).toEqual([false, false, false, false, false])
+    })
+
+    // Grows so fast that one long probe would hang the check meant to catch it
+    it("should not take long itself to refuse a regex that is far worse", () => {
+      const pattern = `/(${Array(30).fill("a").join("|")})+$/`
+
+      expect(
+        timed(() => expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(false))
+      ).toBeLessThan(5000)
+    })
+
     it("should accept a regex that behaves", () => {
       const pattern = "/ab_channel=([a-z0-9]+)/"
 

@@ -53,8 +53,9 @@ const MAX_EXTRACTION_WILDCARDS = 4
 /** A single match this slow means the pattern, not the machine, is the problem */
 const SLOW_MATCH_MS = 250
 
-/** Budget for the validation probe below */
+/** Budget for the validation probes below, and the length of the longest one */
 const SLOW_PROBE_MS = 25
+const MAX_PROBE_LENGTH = 24
 
 /**
  * Pattern validation result with type
@@ -206,24 +207,26 @@ class UrlPatternMatcher {
    * matcher — it is the user's own program, and JavaScript cannot interrupt one
    * mid-run. So it is measured instead: exponential backtracking is already
    * obvious on a short string (a few million steps), while any sane regex
-   * finishes a twenty-character probe in microseconds. Short probes are what
-   * keep this check itself cheap — the same regex on sixty characters would
-   * take hours.
+   * finishes a short probe in microseconds. Short probes are what keep this
+   * check itself cheap — the same regex on sixty characters would take hours.
    *
    * Catches the classic shapes, not every possible one. Patterns that slip
    * through are quarantined by matchRegex() after their first slow run.
    */
   private backtracksBadly(regex: RegExp): boolean {
-    const probes = [`${"a".repeat(20)}!`, `${"ab".repeat(10)}!`, `${"a-".repeat(10)}!`]
     const started = performance.now()
 
-    for (const probe of probes) {
-      try {
-        regex.test(probe)
-      } catch {
-        return false
+    // One character longer each time, so that a regex far worse than the usual
+    // ones is caught early instead of hanging this check on a long probe
+    for (let length = 1; length <= MAX_PROBE_LENGTH; length++) {
+      for (const text of ["a", "ab", "a-", "1"]) {
+        try {
+          regex.test(`${text.repeat(length).slice(0, length)}!`)
+        } catch {
+          return false
+        }
+        if (performance.now() - started > SLOW_PROBE_MS) return true
       }
-      if (performance.now() - started > SLOW_PROBE_MS) return true
     }
 
     return false
@@ -819,6 +822,19 @@ class UrlPatternMatcher {
   }
 
   /**
+   * The form a pattern is saved in. Matching ignores case, so patterns are
+   * lowercased, except a regex: there "\S" means the opposite of "\s".
+   */
+  normalizePattern(pattern: string): string {
+    const cleanPattern = pattern.trim()
+    const inner = this.isExclusionPattern(cleanPattern) ? cleanPattern.substring(1) : cleanPattern
+
+    return this.detectPatternType(inner) === PATTERN_TYPES.REGEX
+      ? cleanPattern
+      : cleanPattern.toLowerCase()
+  }
+
+  /**
    * Splits a domain pattern into domain and optional port parts.
    * Handles patterns like "localhost:3000", "*.example.com:8080", "*:3000".
    */
@@ -1017,7 +1033,8 @@ class UrlPatternMatcher {
     }
 
     try {
-      const regex = new RegExp(regexStr)
+      // With the flag it is matched with, or the probes miss "[A-Z]"
+      const regex = new RegExp(regexStr, "i")
 
       if (this.backtracksBadly(regex)) {
         return {

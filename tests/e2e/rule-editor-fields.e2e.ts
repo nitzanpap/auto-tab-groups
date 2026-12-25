@@ -7,18 +7,22 @@
  * - Editing a rule loads both fields back into the form
  * - Clearing the minimum restores the global setting
  * - Blacklist mode hides the minimum-tabs field
+ * - A regex is saved as typed, and a backup is restored with every setting
  */
 
 import { type BrowserContext, expect, type Page, test } from "@playwright/test"
 import {
   closeTestTabs,
+  createTab,
   deleteCustomRule,
   disableAutoGroup,
+  enableAutoGroup,
   getCustomRules,
   getExtensionId,
   launchExtensionContext,
   openPopup,
-  ungroupAllTabs
+  ungroupAllTabs,
+  waitForGroup
 } from "./helpers/extension-helpers"
 
 let context: BrowserContext
@@ -28,6 +32,8 @@ let popupPage: Page
 interface StoredRule {
   id: string
   name: string
+  domains: string[]
+  isBlacklist?: boolean
   priority?: number
   minimumTabs?: number
 }
@@ -151,5 +157,53 @@ test.describe("Rule editor - priority and minimum tabs", () => {
     await expect(editor.locator("#rulePriority")).toBeVisible()
 
     await editor.close()
+  })
+})
+
+test.describe("What a saved rule keeps", () => {
+  const REGEX = "/example\\.com\\/(\\S+)/"
+
+  test("a regex works as typed in the editor, and is shown that way again", async () => {
+    const editor = await openRuleEditor()
+    await editor.locator("#ruleName").fill("Pages")
+    await editor.locator("#rulePatterns").fill(REGEX)
+    await editor.locator("#saveButton").click()
+    await expect.poll(async () => (await findRule("Pages"))?.domains).toEqual([REGEX])
+
+    await enableAutoGroup(popupPage)
+    await createTab(context, "https://example.com/Ticket-7")
+    await waitForGroup(popupPage, "Ticket-7")
+
+    const rule = await findRule("Pages")
+    const reopened = await openRuleEditor(`?edit=true&ruleId=${rule?.id}`)
+    await expect(reopened.locator("#rulePatterns")).toHaveValue(REGEX)
+    await reopened.close()
+  })
+
+  test("a backup is restored with every setting, without its damaged rule", async () => {
+    const backup = {
+      version: "1.0",
+      rules: {
+        "rule-a": { name: "Pages", domains: [REGEX], priority: 7, minimumTabs: 3 },
+        "rule-b": { name: "", domains: ["example.org"], isBlacklist: true },
+        "rule-c": null
+      }
+    }
+    const page = await context.newPage()
+    await page.goto(`chrome-extension://${extensionId}/import-rules.html`)
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(backup))
+    })
+
+    // Two valid, the blacklist rule without a name included, and one invalid
+    await expect(page.locator("#previewStats .stat-value")).toHaveText(["2", "1"])
+    await page.locator("#importButton").click()
+
+    await expect.poll(async () => Object.keys(await readRules()).length).toBe(2)
+    const rules = await readRules()
+    expect(rules["rule-a"]).toMatchObject(backup.rules["rule-a"])
+    expect(rules["rule-b"]).toMatchObject(backup.rules["rule-b"])
   })
 })
