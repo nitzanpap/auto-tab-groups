@@ -551,6 +551,48 @@ class TabGroupServiceSimplified {
   }
 
   /**
+   * The minimum size an existing group has to keep. A rule with a capture names
+   * its groups after what it captured, not after itself, so its groups are
+   * recognised by the tabs in them.
+   *
+   * Several rules, or a rule and a site, can share a group. The lowest of their
+   * minimums counts: the tab it belongs to would form the group again anyway.
+   */
+  private async getMinimumTabsOfGroup(
+    group: Pick<Browser.tabGroups.TabGroup, "id" | "title">
+  ): Promise<number> {
+    const globalMinimum = this.getEffectiveMinimumTabs(null)
+    const rules = Object.values(tabGroupState.getCustomRulesObject()).filter(rule => rule.enabled)
+
+    const namesake = rules.find(rule => this.hasTitle(group, rule.name))
+    if (namesake) return this.getEffectiveMinimumTabs(namesake)
+
+    // Matching tabs against every rule is slow, so skip it when no rule would
+    // change the answer, or when the group is big enough for any of them
+    const ruleMinimums = rules.map(rule => this.getEffectiveMinimumTabs(rule))
+    if (ruleMinimums.every(minimum => minimum === globalMinimum)) return globalMinimum
+
+    const tabs = await browser.tabs.query({ groupId: group.id })
+    const tabCount = tabs.filter(tab => !tab.pinned).length
+    if (tabCount >= Math.max(globalMinimum, ...ruleMinimums)) return globalMinimum
+
+    const minimums: number[] = []
+    for (const tab of tabs) {
+      const url = tab.url || ""
+      const rule =
+        (await rulesService.findMatchingRule(url, tab.title)) ??
+        (await rulesService.findCatchAllRule(url, tab.title))
+      if (rule && this.hasTitle(group, rule.effectiveGroupName)) {
+        minimums.push(this.getEffectiveMinimumTabs(rule))
+      } else if (this.hasTitle(group, (await this.getExpectedGroupTitle(tab)) || "")) {
+        minimums.push(globalMinimum)
+      }
+    }
+
+    return minimums.length > 0 ? Math.min(...minimums) : globalMinimum
+  }
+
+  /**
    * Counts tabs that would belong to the same group
    */
   async countTabsForGroup(
@@ -1054,16 +1096,7 @@ class TabGroupServiceSimplified {
       const group = groups.find(g => g.id === groupId)
       if (!group) return false
 
-      let customRule: CustomRule | null = null
-      const customRules = tabGroupState.getCustomRulesObject()
-      for (const rule of Object.values(customRules)) {
-        if (rule.enabled && this.hasTitle(group, rule.name)) {
-          customRule = rule
-          break
-        }
-      }
-
-      const minimumTabs = this.getEffectiveMinimumTabs(customRule)
+      const minimumTabs = await this.getMinimumTabsOfGroup(group)
       if (minimumTabs <= 1) return false
 
       if (this.isProtectedTitle(group.title)) {

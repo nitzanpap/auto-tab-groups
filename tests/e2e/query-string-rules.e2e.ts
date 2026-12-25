@@ -143,6 +143,49 @@ test.describe("Grouping by query string", () => {
     })
   }
 
+  test("keeps a single-tab ticket group when its rule allows one", async () => {
+    await addCustomRule(popupPage, {
+      name: "Tickets",
+      domains: ["domain.cz/?ticket={ticket}"],
+      color: "blue",
+      minimumTabs: 1
+    })
+    await setMinimumTabs(popupPage, 2)
+    await enableAutoGroup(popupPage)
+
+    await createTab(context, TICKET_URL("aaa"))
+    const other = await createTab(context, TICKET_URL("bbb"))
+    const { id } = await waitForGroup(popupPage, "aaa")
+    await waitForGroup(popupPage, "bbb")
+
+    // Closing any tab makes the extension check every group's size
+    await other.close()
+    await popupPage.waitForTimeout(1500)
+
+    expect((await getTabsInGroup(popupPage, id)).map(tab => tab.url)).toEqual([TICKET_URL("aaa")])
+  })
+
+  test("takes a ticket group apart when it falls below its rule's minimum", async () => {
+    await addCustomRule(popupPage, {
+      name: "Tickets",
+      domains: ["domain.cz/?ticket={ticket}"],
+      color: "blue",
+      minimumTabs: 2
+    })
+    await enableAutoGroup(popupPage)
+
+    await createTab(context, TICKET_URL("aaa"))
+    const second = await createTab(context, `${TICKET_URL("aaa")}&x=2`)
+    const { id } = await waitForGroup(popupPage, "aaa")
+    await expect.poll(async () => (await getTabsInGroup(popupPage, id)).length).toBe(2)
+
+    await second.close()
+
+    await expect
+      .poll(async () => (await getTabGroups(popupPage)).map(group => group.title))
+      .not.toContain("aaa")
+  })
+
   test("matches one specific query value with a plain pattern", async () => {
     await addCustomRule(popupPage, {
       name: "Just VZ01",

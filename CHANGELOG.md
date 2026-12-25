@@ -26,6 +26,10 @@ for those.
   address, using a `{variable}` or a regex, put tabs with different values into
   the same group. When the group for one ticket formed, it also took in the
   waiting tabs of every other ticket ([#125]).
+- Groups made by such a rule ignored the rule's own minimum size once they
+  existed, and used the global one. When a tab closed, a ticket's single-tab
+  group could be taken apart even if the rule allowed it, or stay when it had
+  become smaller than the rule asked for.
 - With numbered groups, a group could lose its name and show only a number, if
   the groups were being numbered at the moment it was created. Groups without a
   name are no longer numbered ([#125]).

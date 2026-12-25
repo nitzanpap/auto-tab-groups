@@ -320,7 +320,9 @@ Groups only created when minimum tab count is met.
 ### Configuration
 
 - **Global Setting**: Default minimum for all domains
-- **Per-Rule Setting**: Override global for specific rules
+- **Per-Rule Setting**: Override global for specific rules.
+  A rule that makes several groups, using a `{variable}` or a regex, applies its
+  minimum to each of them
 
 ### Behavior of Threshold
 
