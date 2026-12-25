@@ -16,6 +16,7 @@ import {
   getCustomRules,
   getExtensionId,
   getTabGroups,
+  getTabsInGroup,
   launchExtensionContext,
   openPopup,
   setGroupByMode,
@@ -117,6 +118,30 @@ test.describe("Grouping by query string", () => {
 
     await waitForGroup(popupPage, "VZ03")
   })
+
+  for (const { kind, pattern } of [
+    { kind: "variable", pattern: "domain.cz/?ticket={ticket}" },
+    { kind: "regex", pattern: "/.*domain\\.cz.*ticket=([a-z0-9-]+)/" }
+  ]) {
+    test(`keeps tickets apart when a group has to reach a minimum size (${kind})`, async () => {
+      await addCustomRule(popupPage, { name: "Tickets", domains: [pattern], color: "blue" })
+      await setMinimumTabs(popupPage, 2)
+      await enableAutoGroup(popupPage)
+
+      await createTab(context, TICKET_URL("aaa"))
+      await createTab(context, TICKET_URL("bbb"))
+      await createTab(context, `${TICKET_URL("aaa")}&x=2`)
+
+      const { id } = await waitForGroup(popupPage, "aaa")
+      const tickets = async () =>
+        (await getTabsInGroup(popupPage, id)).map(tab => new URL(tab.url).search).sort()
+      await expect.poll(async () => (await tickets()).length).toBeGreaterThan(1)
+
+      // Nothing but the two "aaa" tabs may follow
+      await popupPage.waitForTimeout(1000)
+      expect(await tickets()).toEqual(["?ticket=aaa", "?ticket=aaa&x=2"])
+    })
+  }
 
   test("matches one specific query value with a plain pattern", async () => {
     await addCustomRule(popupPage, {

@@ -794,7 +794,11 @@ class TabGroupServiceSimplified {
             otherTab.url || "",
             otherTab.title
           )
-          shouldGroup = !!matchingRule && matchingRule.name === customRule.name
+          // By group name, not rule name: a rule with a {variable} or a regex
+          // capture makes a separate group for each value
+          shouldGroup =
+            !!matchingRule &&
+            (matchingRule.effectiveGroupName || matchingRule.name) === expectedTitle
         } else {
           const includeSubDomain = tabGroupState.groupByMode === "subdomain"
           const domain = extractDomain(otherTab.url || "", includeSubDomain)

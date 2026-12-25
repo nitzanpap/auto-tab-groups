@@ -22,6 +22,10 @@ for those.
   catch-all group if theirs falls below the minimum again ([#124]).
 - With numbered groups, a custom rule's own minimum size was ignored when a tab
   closed, so a catch-all group with a single tab could be taken apart ([#124]).
+- With a minimum group size, a rule that names its groups after part of the
+  address, using a `{variable}` or a regex, put tabs with different values into
+  the same group. When the group for one ticket formed, it also took in the
+  waiting tabs of every other ticket.
 
 ## [3.16.1]
 
