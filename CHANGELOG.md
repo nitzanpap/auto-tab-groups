@@ -11,6 +11,15 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- With a catch-all (`*`) rule and a minimum group size, a site's first tab stayed
+  in the catch-all group after the site got a group of its own. Tabs waiting
+  there now move over as soon as their group is created, and go back to the
+  catch-all group if theirs falls below the minimum again.
+- With numbered groups, a custom rule's own minimum size was ignored when a tab
+  closed, so a catch-all group with a single tab could be taken apart.
+
 ## [3.16.1]
 
 ### Fixed

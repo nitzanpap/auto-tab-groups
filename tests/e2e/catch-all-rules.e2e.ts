@@ -20,6 +20,7 @@ import {
   getTabGroups,
   launchExtensionContext,
   openPopup,
+  sendMessage,
   setGroupByMode,
   setMinimumTabs,
   TEST_URLS,
@@ -151,5 +152,73 @@ test.describe("Catch-All Rules - domain mode", () => {
     const groups = await getTabGroups(popupPage)
     expect(groups.some(group => group.title === CATCH_ALL_GROUP)).toBe(true)
     expect(groups.some(group => group.title === "Example")).toBe(false)
+  })
+})
+
+test.describe("Catch-All Rules - waiting for a site's own group", () => {
+  const HTTPBIN = new URL(TEST_URLS.domain2).hostname
+
+  /** Hostnames of the tabs in a group, whether or not its title is numbered */
+  const hostsIn = (title: string) =>
+    popupPage.evaluate(async groupTitle => {
+      const groups = await chrome.tabGroups.query({})
+      const group = groups.find(g => (g.title || "").replace(/^\d+\. /, "") === groupTitle)
+      if (!group) return []
+      const tabs = await chrome.tabs.query({ groupId: group.id })
+      return tabs.map(tab => new URL(tab.url || "").hostname).sort()
+    }, title)
+
+  /** Leaves one tab of each site waiting in the catch-all, then opens a second example.com */
+  async function formExampleGroup(): Promise<Page> {
+    await createTab(context, TEST_URLS.domain1)
+    await createTab(context, TEST_URLS.domain2)
+    await expect.poll(() => hostsIn(CATCH_ALL_GROUP)).toEqual(["example.com", HTTPBIN])
+
+    const second = await createTab(context, TEST_URLS.domain1Page2)
+    await expect.poll(() => hostsIn("Example")).toEqual(["example.com", "example.com"])
+    await expect.poll(() => hostsIn(CATCH_ALL_GROUP)).toEqual([HTTPBIN])
+    return second
+  }
+
+  test.beforeEach(async () => {
+    await setMinimumTabs(popupPage, 2)
+    await addCustomRule(popupPage, { name: CATCH_ALL_GROUP, domains: ["*"], color: "grey" })
+  })
+
+  test.afterEach(async () => {
+    // Turns numbering off as well
+    await sendMessage(popupPage, "toggleSortGroupsAlphabetically", { enabled: false })
+  })
+
+  test("a waiting tab joins its site's group once that forms", async () => {
+    await enableAutoGroup(popupPage)
+
+    await formExampleGroup()
+  })
+
+  test("it goes back to the catch-all when that group falls below the minimum", async () => {
+    await enableAutoGroup(popupPage)
+    const second = await formExampleGroup()
+
+    await second.close()
+
+    await expect.poll(() => hostsIn(CATCH_ALL_GROUP)).toEqual(["example.com", HTTPBIN])
+  })
+
+  test("a numbered catch-all keeps its single tab when another tab closes", async () => {
+    await enableAutoGroup(popupPage)
+    await formExampleGroup()
+    const third = await createTab(context, TEST_URLS.domain1Page3)
+    await expect.poll(() => hostsIn("Example")).toHaveLength(3)
+    await sendMessage(popupPage, "toggleSortGroupsAlphabetically", { enabled: true })
+    await sendMessage(popupPage, "toggleIndexGroupTitles", { enabled: true })
+    await waitForGroup(popupPage, "2. Other")
+
+    await third.close()
+
+    // The sweep runs over the groups in order, so give it time to reach them all
+    await expect.poll(() => hostsIn("Example")).toHaveLength(2)
+    await popupPage.waitForTimeout(1000)
+    expect(await hostsIn(CATCH_ALL_GROUP)).toEqual([HTTPBIN])
   })
 })

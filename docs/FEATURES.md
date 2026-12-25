@@ -146,7 +146,9 @@ other rule has declined the tab.
 
 - **Rules-only mode**: collects every tab no rule matched.
 - **Domain/sub-domain mode**: collects tabs that can't form their own group,
-  i.e. domains below the minimum group size.
+  i.e. domains below the minimum group size. They move to their own group once
+  it forms, unless the catch-all group is protected, and come back if that group
+  falls below the minimum again.
 - Browser/system pages are never collected — they belong to the System group.
 - Blacklist rules still win.
 - Exclusions work as usual: `*` plus `!github.com` catches everything except GitHub.

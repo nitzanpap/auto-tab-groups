@@ -325,4 +325,262 @@ describe("Catch-all rules", () => {
       expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([1])
     })
   })
+
+  describe("a site's group forms while one of its tabs waits in the catch-all", () => {
+    const CATCH_ALL_GROUP_ID = 50
+    const NEW_GROUP_ID = 100
+
+    interface FakeTab {
+      id: number
+      url: string
+      groupId: number
+    }
+
+    /**
+     * Opens tab 2 and reports which tabs were then moved into the group created
+     * for it. Tab 2 is ungrouped, everything else is where the test puts it.
+     */
+    async function tabsAdoptedWhenTab2Opens(
+      tabs: FakeTab[],
+      groups: { id: number; title: string }[]
+    ): Promise<number[]> {
+      let allTabs = tabs.map(tab => ({ ...tab, pinned: false, windowId: 1 }))
+      let allGroups = [...groups]
+
+      mockBrowser.tabs.get.mockImplementation(async (id: number) =>
+        allTabs.find(tab => tab.id === id)
+      )
+      mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+        allTabs.filter(tab => query.groupId === undefined || tab.groupId === query.groupId)
+      )
+      mockBrowser.tabs.group.mockImplementation(async ({ tabIds }: { tabIds: number[] }) => {
+        allTabs = allTabs.map(tab =>
+          tabIds.includes(tab.id) ? { ...tab, groupId: NEW_GROUP_ID } : tab
+        )
+        return NEW_GROUP_ID
+      })
+      mockBrowser.tabGroups.query.mockImplementation(async () => allGroups)
+      mockBrowser.tabGroups.get.mockImplementation(async (id: number) =>
+        allGroups.find(group => group.id === id)
+      )
+      mockBrowser.tabGroups.update.mockImplementation(
+        async (id: number, { title }: { title: string }) => {
+          allGroups = [...allGroups, { id, title }]
+        }
+      )
+
+      await tabGroupService.handleTabUpdate(2)
+
+      return mockBrowser.tabs.group.mock.calls
+        .map(call => call[0] as { groupId?: number; tabIds: number[] })
+        .filter(options => options.groupId === NEW_GROUP_ID)
+        .flatMap(options => options.tabIds)
+    }
+
+    const other = (title = "Other") => ({ id: CATCH_ALL_GROUP_ID, title })
+    const waiting = (id: number, url: string): FakeTab => ({
+      id,
+      url,
+      groupId: CATCH_ALL_GROUP_ID
+    })
+    const opened = (url: string): FakeTab => ({ id: 2, url, groupId: -1 })
+
+    it("should bring the waiting tab along, and only that one", async () => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 2
+
+      const adopted = await tabsAdoptedWhenTab2Opens(
+        [
+          waiting(1, "https://example.com/a"),
+          opened("https://example.com/b"),
+          waiting(3, "https://lonely.com")
+        ],
+        [other()]
+      )
+
+      expect(adopted).toEqual([1])
+    })
+
+    it("should do the same for a rule with its own minimum", async () => {
+      setupRules({
+        "rule-catch": catchAll(),
+        "rule-news": createRule({
+          id: "rule-news",
+          name: "News",
+          domains: ["cnn.com", "bbc.com"],
+          minimumTabs: 2
+        })
+      })
+
+      const adopted = await tabsAdoptedWhenTab2Opens(
+        [waiting(1, "https://cnn.com"), opened("https://bbc.com")],
+        [other()]
+      )
+
+      expect(adopted).toEqual([1])
+    })
+
+    it("should recognise the catch-all group when groups are numbered", async () => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 2
+      tabGroupState.indexGroupTitles = true
+
+      const adopted = await tabsAdoptedWhenTab2Opens(
+        [waiting(1, "https://example.com/a"), opened("https://example.com/b")],
+        [other("1. Other")]
+      )
+
+      expect(adopted).toEqual([1])
+    })
+
+    it("should leave a tab that belongs to a different rule", async () => {
+      setupRules({
+        "rule-catch": catchAll(),
+        "rule-docs": createRule({
+          id: "rule-docs",
+          name: "Docs",
+          domains: ["example.com/docs"],
+          minimumTabs: 5
+        })
+      })
+      tabGroupState.minimumTabsForGroup = 2
+
+      const adopted = await tabsAdoptedWhenTab2Opens(
+        [
+          waiting(1, "https://example.com/docs"),
+          opened("https://example.com/b"),
+          waiting(3, "https://example.com/c")
+        ],
+        [other()]
+      )
+
+      expect(adopted).toEqual([3])
+    })
+
+    it("should not take tabs out of a protected catch-all group", async () => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 2
+      tabGroupState.protectedGroupTitles = ["Other"]
+
+      const adopted = await tabsAdoptedWhenTab2Opens(
+        [waiting(1, "https://example.com/a"), opened("https://example.com/b")],
+        [other()]
+      )
+
+      expect(adopted).toEqual([])
+    })
+
+    it("should not take tabs out of any other group", async () => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 2
+
+      const adopted = await tabsAdoptedWhenTab2Opens(
+        [waiting(1, "https://example.com/a"), opened("https://example.com/b")],
+        [other("My research")]
+      )
+
+      expect(adopted).toEqual([])
+    })
+  })
+
+  describe("a group falls below the minimum", () => {
+    const SITE_GROUP_ID = 7
+    const CATCH_ALL_GROUP_ID = 50
+
+    /** Runs the threshold check on a site's group; returns the tabs filed under the catch-all */
+    async function tabsFiledAfterCheck(
+      groupId: number,
+      tabs: { id: number; url: string; groupId: number }[],
+      groups: { id: number; title: string }[]
+    ): Promise<number[]> {
+      const allTabs = tabs.map(tab => ({ ...tab, pinned: false, windowId: 1 }))
+      mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+        allTabs.filter(tab => query.groupId === undefined || tab.groupId === query.groupId)
+      )
+      mockBrowser.tabGroups.query.mockResolvedValue(groups)
+
+      await tabGroupService.checkGroupThreshold(groupId)
+
+      return mockBrowser.tabs.group.mock.calls
+        .map(call => call[0] as { groupId?: number; tabIds: number[] })
+        .filter(options => options.groupId === CATCH_ALL_GROUP_ID)
+        .flatMap(options => options.tabIds)
+    }
+
+    const example = { id: SITE_GROUP_ID, title: "Example" }
+    const other = { id: CATCH_ALL_GROUP_ID, title: "Other" }
+    const exampleTab = { id: 1, url: "https://example.com", groupId: SITE_GROUP_ID }
+    const lonelyTab = { id: 3, url: "https://lonely.com", groupId: CATCH_ALL_GROUP_ID }
+
+    it("should send its remaining tab to the catch-all group", async () => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 2
+
+      const filed = await tabsFiledAfterCheck(
+        SITE_GROUP_ID,
+        [exampleTab, lonelyTab],
+        [example, other]
+      )
+
+      expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([1])
+      expect(filed).toEqual([1])
+    })
+
+    it("should leave a tab the user had dragged into that group ungrouped", async () => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 3
+
+      const filed = await tabsFiledAfterCheck(
+        SITE_GROUP_ID,
+        [exampleTab, { id: 2, url: "https://github.com", groupId: SITE_GROUP_ID }, lonelyTab],
+        [example, other]
+      )
+
+      expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([1, 2])
+      expect(filed).toEqual([1])
+    })
+
+    it("should not file a blacklisted tab", async () => {
+      setupRules({
+        "rule-catch": catchAll(),
+        "rule-bl": createRule({
+          id: "rule-bl",
+          name: "Blocked",
+          domains: ["example.com"],
+          isBlacklist: true
+        })
+      })
+      tabGroupState.minimumTabsForGroup = 2
+
+      const filed = await tabsFiledAfterCheck(
+        SITE_GROUP_ID,
+        [exampleTab, lonelyTab],
+        [example, other]
+      )
+
+      expect(filed).toEqual([])
+    })
+
+    it("should not rebuild a catch-all group that is below its own minimum", async () => {
+      setupRules({ "rule-catch": catchAll({ minimumTabs: 2 }) })
+      tabGroupState.groupByMode = "rules-only"
+
+      await tabsFiledAfterCheck(CATCH_ALL_GROUP_ID, [lonelyTab], [other])
+
+      expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([3])
+      expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      "Other",
+      "2. Other"
+    ])("should use the rule's minimum, not the global one, for a group titled %s", async title => {
+      setupRules({ "rule-catch": catchAll() })
+      tabGroupState.minimumTabsForGroup = 2
+
+      await tabsFiledAfterCheck(CATCH_ALL_GROUP_ID, [lonelyTab], [{ ...other, title }])
+
+      expect(mockBrowser.tabs.ungroup).not.toHaveBeenCalled()
+    })
+  })
 })
