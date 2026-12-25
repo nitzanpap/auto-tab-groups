@@ -211,6 +211,16 @@ describe("RuleConflictDetector", () => {
       expect(result).toBe("exact_duplicate")
     })
 
+    it("should tell regexes apart by the case of an escape", () => {
+      expect(checkPatternOverlap("/a\\.com\\/(\\S+)/", "/a\\.com\\/(\\s+)/")).toBeNull()
+    })
+
+    it("should ignore other differences in case between regexes, as matching does", () => {
+      expect(checkPatternOverlap("/GitHub\\.com\\/\\S/", "/github\\.com\\/\\S/")).toBe(
+        "exact_duplicate"
+      )
+    })
+
     it("should return wildcard_subsumes when source is wildcard", () => {
       const result = checkPatternOverlap("*.example.com", "www.example.com")
       expect(result).toBe("wildcard_subsumes")

@@ -258,7 +258,7 @@ class RulesService {
     const rule: CustomRule = {
       id: ruleId,
       name: ruleData.name.trim(),
-      domains: ruleData.domains.map(d => d.toLowerCase().trim()).filter(d => d),
+      domains: ruleData.domains.map(d => urlPatternMatcher.normalizePattern(d)),
       color: (ruleData.color && isValidColor(ruleData.color)
         ? ruleData.color
         : "blue") as TabGroupColor,
@@ -296,7 +296,7 @@ class RulesService {
     const updatedRule: CustomRule = {
       ...existingRule,
       name: ruleData.name.trim(),
-      domains: ruleData.domains.map(d => d.toLowerCase().trim()).filter(d => d),
+      domains: ruleData.domains.map(d => urlPatternMatcher.normalizePattern(d)),
       color: (ruleData.color && isValidColor(ruleData.color)
         ? ruleData.color
         : existingRule.color) as TabGroupColor,
@@ -337,10 +337,27 @@ class RulesService {
    * Validates rule data
    */
   validateRule(ruleData: RuleData): RuleValidation {
+    // Rules also come from imported files, which can hold anything
+    if (!ruleData || typeof ruleData !== "object") {
+      return { isValid: false, errors: ["Rule must be an object"] }
+    }
+
     const errors: string[] = []
 
+    for (const field of ["enabled", "isBlacklist"] as const) {
+      if (typeof (ruleData[field] ?? false) !== "boolean") {
+        errors.push(`"${field}" must be true or false`)
+      }
+    }
+
+    if (Number.isNaN(Number(ruleData.priority ?? 1))) {
+      errors.push("Priority must be a number")
+    }
+
     // Validate name (not required for blacklist rules)
-    if (!ruleData.isBlacklist) {
+    if (ruleData.isBlacklist) {
+      if (typeof (ruleData.name ?? "") !== "string") errors.push("Rule name must be text")
+    } else {
       if (!ruleData.name || typeof ruleData.name !== "string") {
         errors.push("Rule name is required")
       } else if (ruleData.name.trim().length < 1) {
@@ -463,19 +480,22 @@ class RulesService {
 
           validRules[finalRuleId] = {
             id: finalRuleId,
-            name: ruleData.name?.trim() || "Unnamed Rule",
-            domains: ruleData.domains?.map(d => d.toLowerCase().trim()).filter(d => d) || [],
+            // Only blacklist rules get here without a name, and they have none
+            name: ruleData.name?.trim() || "",
+            domains: ruleData.domains.map(d => urlPatternMatcher.normalizePattern(d)),
             color: (ruleData.color && isValidColor(ruleData.color)
               ? ruleData.color
               : "blue") as TabGroupColor,
             enabled: ruleData.enabled !== false,
-            priority: ruleData.priority || 1,
+            // Validated above, but a file edited by hand may have numbers as text
+            priority: Number(ruleData.priority) || 1,
+            minimumTabs: ruleData.minimumTabs ? Number(ruleData.minimumTabs) : undefined,
             isBlacklist: ruleData.isBlacklist ?? false,
             createdAt: ruleData.createdAt || new Date().toISOString()
           }
         } else {
           validationErrors.push(
-            `Rule "${ruleData.name || ruleId}": ${validation.errors.join(", ")}`
+            `Rule "${ruleData?.name || ruleId}": ${validation.errors.join(", ")}`
           )
         }
       }

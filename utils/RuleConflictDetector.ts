@@ -6,6 +6,16 @@
 import type { CustomRule, PatternConflict, PatternConflictType } from "../types"
 
 /**
+ * A pattern in lowercase, as matching ignores case, except for the escapes of a
+ * regex: "\S" means the opposite of "\s".
+ */
+function ignoreCase(pattern: string): string {
+  return pattern
+    .trim()
+    .replace(/\\.|[^\\]+/g, part => (part.startsWith("\\") ? part : part.toLowerCase()))
+}
+
+/**
  * Check if two patterns overlap and return the conflict type.
  * Returns null if no overlap is detected.
  */
@@ -13,8 +23,8 @@ export function checkPatternOverlap(
   sourcePattern: string,
   targetPattern: string
 ): PatternConflictType | null {
-  const src = sourcePattern.toLowerCase().trim()
-  const tgt = targetPattern.toLowerCase().trim()
+  const src = ignoreCase(sourcePattern)
+  const tgt = ignoreCase(targetPattern)
 
   // Exact duplicate (case-insensitive)
   if (src === tgt) {
@@ -49,10 +59,10 @@ export function checkPatternOverlap(
  * A pattern is negated if an exclusion exactly matches it or subsumes it.
  */
 function isNegatedByExclusions(pattern: string, exclusionPatterns: readonly string[]): boolean {
-  const pat = pattern.toLowerCase().trim()
+  const pat = ignoreCase(pattern)
 
   return exclusionPatterns.some(exclRaw => {
-    const excl = exclRaw.trim().substring(1).toLowerCase()
+    const excl = ignoreCase(exclRaw).substring(1)
     if (pat === excl) return true
 
     const overlap = checkPatternOverlap(pat, excl)

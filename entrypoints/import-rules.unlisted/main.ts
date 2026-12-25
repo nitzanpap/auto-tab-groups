@@ -136,7 +136,7 @@ function parseAndPreviewRules(jsonText: string): void {
 
 function displayPreview(rules: Record<string, RuleData>): void {
   const ruleArray = Object.values(rules)
-  const validRules = ruleArray.filter(r => r.name && r.domains?.length > 0)
+  const validRules = ruleArray.filter(r => (r?.name || r?.isBlacklist) && r.domains?.length > 0)
   const invalidCount = ruleArray.length - validRules.length
 
   // Stats - using DOM manipulation instead of innerHTML

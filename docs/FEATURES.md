@@ -170,13 +170,9 @@ When two rules match the same tab, the one with the higher `priority` wins.
 Rules default to priority `1`, and rules that tie keep creation order — so the
 older rule wins, as before.
 
-Two caveats:
-
-- An exact pattern still beats an implied one regardless of priority:
-  `www.example.com` wins over `example.com` matching `www.example.com` by
-  auto-subdomain, even if the latter has a higher priority.
-- Priority has no UI yet. Set it the same way as `minimumTabs`: export your
-  rules, edit the JSON, re-import.
+Set it in the rule editor. One caveat: an exact pattern still beats an implied
+one regardless of priority. `www.example.com` wins over `example.com` matching
+`www.example.com` by auto-subdomain, even if the latter has a higher priority.
 
 ### Query Strings
 
