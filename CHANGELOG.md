@@ -26,6 +26,9 @@ for those.
   address, using a `{variable}` or a regex, put tabs with different values into
   the same group. When the group for one ticket formed, it also took in the
   waiting tabs of every other ticket.
+- With numbered groups, a group could lose its name and show only a number, if
+  the groups were being numbered at the moment it was created. Groups without a
+  name are no longer numbered.
 
 ## [3.16.1]
 
