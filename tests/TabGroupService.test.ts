@@ -1347,7 +1347,7 @@ describe("TabGroupService", () => {
       tabGroupState.updateFromStorage({ ...DEFAULT_STATE, autoGroupingEnabled: true })
     })
 
-    it("should skip second handleTabUpdate while first is still processing", async () => {
+    it("should ignore a move of the tab while it is still being processed", async () => {
       // Simulate a slow tabs.group call that gives onMoved time to re-trigger
       let resolveGroup: (value: number) => void
       const slowGroup = new Promise<number>(resolve => {
@@ -1374,8 +1374,8 @@ describe("TabGroupService", () => {
       // Give microtasks a tick so the guard is set
       await Promise.resolve()
 
-      // Second call (simulates onMoved re-trigger) should be skipped
-      const secondResult = await tabGroupService.handleTabUpdate(1)
+      // What onMoved calls — our own tabs.group() can trigger it
+      const secondResult = await tabGroupService.moveTabToGroup(1)
       expect(secondResult).toBe(false)
 
       // Unblock first call
@@ -1385,6 +1385,58 @@ describe("TabGroupService", () => {
 
       // tabs.group should only have been called once (from the first call)
       expect(mockBrowser.tabs.group).toHaveBeenCalledTimes(1)
+    })
+
+    describe("when the tab's address changes while it is being processed", () => {
+      /**
+       * Files a blank tab under System, and has the tab reach example.com, with
+       * the update event that brings, before that is done. Returns the titles
+       * of the groups the tab was put in.
+       */
+      async function titlesWhenAddressArrivesLate(onArrival = () => {}): Promise<string[]> {
+        let tab = { id: 1, url: "about:blank", pinned: false, windowId: 1, groupId: -1 }
+        let groups: { id: number; title: string }[] = []
+        let lateUpdate: Promise<boolean> | undefined
+
+        mockBrowser.tabs.get.mockImplementation(async () => tab)
+        mockBrowser.tabs.query.mockImplementation(async (query: { groupId?: number }) =>
+          query.groupId === undefined || query.groupId === tab.groupId ? [tab] : []
+        )
+        mockBrowser.tabs.group.mockImplementation(async () => {
+          tab = { ...tab, groupId: tab.groupId === -1 ? 100 : tab.groupId + 1 }
+          return tab.groupId
+        })
+        mockBrowser.tabGroups.query.mockImplementation(async () => groups)
+        mockBrowser.tabGroups.get.mockImplementation(async (id: number) =>
+          groups.find(group => group.id === id)
+        )
+        mockBrowser.tabGroups.update.mockImplementation(
+          async (id: number, { title }: { title: string }) => {
+            groups = [...groups, { id, title }]
+            if (lateUpdate) return
+            tab = { ...tab, url: "https://example.com" }
+            lateUpdate = tabGroupService.handleTabUpdate(1)
+            onArrival()
+          }
+        )
+
+        await tabGroupService.handleTabUpdate(1)
+        await lateUpdate
+
+        return groups.map(group => group.title)
+      }
+
+      it("should file the tab under its new address afterwards", async () => {
+        expect(await titlesWhenAddressArrivesLate()).toEqual(["System", "Example"])
+      })
+
+      it("should leave the tab alone if auto-grouping was turned off by then", async () => {
+        const titles = await titlesWhenAddressArrivesLate(() => {
+          tabGroupState.autoGroupingEnabled = false
+        })
+
+        expect(titles).toEqual(["System"])
+      })
     })
 
     it("should allow processing after first call completes", async () => {

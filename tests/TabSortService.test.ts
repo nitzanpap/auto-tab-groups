@@ -379,6 +379,26 @@ describe("TabSortService", () => {
       expect(currentStrip()).toEqual([1, 2, 5, 3, 4])
     })
 
+    it("should leave a group without a name alone and number the rest", async () => {
+      // A group has no name for a moment after it is created. Numbering it then
+      // would overwrite the name it is about to get with just a number.
+      setGroups("", "1. AWS", undefined, "2. GitHub")
+      await tabSortService.sortGroups()
+
+      expect(mockBrowser.tabGroups.update).not.toHaveBeenCalled()
+    })
+
+    it("should clear a number that an unnamed group got from an earlier version", async () => {
+      setGroups("1. ", "2. AWS")
+      setStrip(1, 2)
+      await tabSortService.sortGroups()
+
+      expect(mockBrowser.tabGroups.update.mock.calls).toEqual([
+        [1, { title: "" }],
+        [2, { title: "1. AWS" }]
+      ])
+    })
+
     it("should strip old prefixes before re-indexing", async () => {
       // Groups with stale/wrong indices
       setGroups("3. AI", "1. Comms")

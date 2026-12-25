@@ -132,12 +132,14 @@ class TabSortService {
 
       // Update index prefixes if enabled (title-only, no moves yet)
       if (tabGroupState.indexGroupTitles) {
-        for (let i = 0; i < sorted.length; i++) {
-          const group = sorted[i]
+        // Groups without a name get no number: one just created has none until
+        // its creator sets it, and a number would replace the name set meanwhile
+        let position = 0
+        for (const group of sorted) {
           const strippedTitle = stripIndexPrefix(group.title || "")
-          const indexedTitle = `${i + 1}. ${strippedTitle}`
+          const indexedTitle = strippedTitle ? `${++position}. ${strippedTitle}` : ""
 
-          if (group.title !== indexedTitle) {
+          if ((group.title || "") !== indexedTitle) {
             await withTabEditRetry(() =>
               browser.tabGroups.update(group.id, { title: indexedTitle })
             )
