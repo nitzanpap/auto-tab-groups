@@ -16,9 +16,9 @@ for those.
 - With a catch-all (`*`) rule and a minimum group size, a site's first tab stayed
   in the catch-all group after the site got a group of its own. Tabs waiting
   there now move over as soon as their group is created, and go back to the
-  catch-all group if theirs falls below the minimum again.
+  catch-all group if theirs falls below the minimum again ([#124]).
 - With numbered groups, a custom rule's own minimum size was ignored when a tab
-  closed, so a catch-all group with a single tab could be taken apart.
+  closed, so a catch-all group with a single tab could be taken apart ([#124]).
 
 ## [3.16.1]
 
@@ -346,3 +346,4 @@ for those.
 [#117]: https://github.com/nitzanpap/auto-tab-groups/pull/117
 [#118]: https://github.com/nitzanpap/auto-tab-groups/pull/118
 [#119]: https://github.com/nitzanpap/auto-tab-groups/pull/119
+[#124]: https://github.com/nitzanpap/auto-tab-groups/pull/124
