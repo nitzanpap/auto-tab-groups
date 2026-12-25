@@ -11,6 +11,12 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- A rule with both `*` and `**` in its path never matched anything:
+  `github.com/*/*/issues/**` was accepted by the rule editor, then did nothing.
+  Both now work together, as they already did in the domain part.
+
 ## [3.16.1]
 
 ### Fixed
