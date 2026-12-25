@@ -52,6 +52,16 @@ describe("Pattern safety", () => {
       expect(elapsed).toBeLessThan(BUDGET_MS)
     })
 
+    it("should stay quick on a hostile ** path, however long the URL", () => {
+      // Each half nearly matches at every position, from both ends
+      const run = "a".repeat(230)
+      const path = `${"a".repeat(4000)}b/b${"a".repeat(4000)}`
+      const elapsed = timed(() =>
+        urlPatternMatcher.match(`https://example.com/${path}`, `example.com/*${run}b**b${run}*`)
+      )
+      expect(elapsed).toBeLessThan(BUDGET_MS)
+    })
+
     it("should still match the patterns people actually write", () => {
       expect(
         urlPatternMatcher.match("https://docs.google.com/forms", "*.google.com/forms").matched

@@ -159,6 +159,7 @@ other rule has declined the tab.
 
 ```txt
 github.com/**/issues        -> github.com/owner/repo/issues
+github.com/*/*/issues/**    -> github.com/owner/repo/issues/12
 *.google.**/forms           -> docs.google.com/forms
 console.cloud.google.com/** -> any path on console.cloud.google.com
 ```
