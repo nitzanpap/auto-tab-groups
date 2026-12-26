@@ -224,7 +224,7 @@ class UrlPatternMatcher {
       (total, [, min, max]) => total * Math.max(1, Number(min), Number(max || 0)),
       1
     )
-    const parts = (source.match(/(?<!\()[?*+{|]/g) || []).length
+    const parts = (source.match(/[?*+{|]/g) || []).length
     if (groupRepeats * parts > MAX_REGEX_PARTS) return true
 
     // "(\w{8,})+" is as bad as "(\w+)+", but only on texts longer than a probe,

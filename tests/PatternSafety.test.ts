@@ -130,7 +130,9 @@ describe("Pattern safety", () => {
     it.each([
       ["repeated thousands of times", "/(?:a?){20000}b/"],
       ["of many parts", `/(?:${"a?".repeat(100)}){1000}b/`],
-      ["of many alternatives", `/(?:${"(?:a|)".repeat(80)}){1000}b/`]
+      ["of many alternatives", `/(?:${"(?:a|)".repeat(80)}){1000}b/`],
+      ["of many alternatives that start empty", `/(?:${"(|a)".repeat(25)}){1000}b/`],
+      ["of many optional brackets", `/(?:${"\\(?".repeat(80)}){1000}b/`]
     ])("should not take long itself to refuse a group %s", (_, pattern) => {
       expect(
         timed(() => expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(false))
