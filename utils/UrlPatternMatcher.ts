@@ -57,8 +57,8 @@ const SLOW_MATCH_MS = 250
 const SLOW_PROBE_MS = 25
 const MAX_PROBE_LENGTH = 24
 
-/** Most times a regex may repeat its groups. Far beyond this, one probe hangs */
-const MAX_GROUP_REPEATS = 1000
+/** Most optional or repeated parts a regex may add up to, or one probe hangs */
+const MAX_REGEX_PARTS = 1000
 
 /**
  * Pattern validation result with type
@@ -218,17 +218,18 @@ class UrlPatternMatcher {
    * through are quarantined by matchRegex() after their first slow run.
    */
   private backtracksBadly(source: string): boolean {
-    // ponytail: multiplies the counts of groups side by side as well as nested
-    // ones. Parse the nesting if a sensible regex is ever refused for it
+    // ponytail: multiplies every group's count by every optional or repeated part,
+    // nested or not. Parse the nesting if a sensible regex is ever refused for it
     const groupRepeats = [...source.matchAll(/\)\{(\d+)(?:,(\d*))?\}/g)].reduce(
       (total, [, min, max]) => total * Math.max(1, Number(min), Number(max || 0)),
       1
     )
-    if (groupRepeats > MAX_GROUP_REPEATS) return true
+    const parts = (source.match(/(?<!\()[?*+{|]/g) || []).length
+    if (groupRepeats * parts > MAX_REGEX_PARTS) return true
 
     // "(\w{8,})+" is as bad as "(\w+)+", but only on texts longer than a probe,
     // so it is also measured with its minimum counts lowered to one
-    const lowered = source.replace(/\{[1-9]\d*/g, "{1")
+    const lowered = source.replace(/\{0*[1-9]\d*/g, "{1")
 
     return this.isSlowOnProbes(source) || (lowered !== source && this.isSlowOnProbes(lowered))
   }

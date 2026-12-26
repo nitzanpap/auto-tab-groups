@@ -118,6 +118,7 @@ describe("Pattern safety", () => {
       ["with repeat counts", "/(\\d{1,30}){1,30}$/"],
       ["that is only slow on long texts", "/([a-z0-9]{8,}-?)+$/"],
       ["with a high minimum count", "/(\\w{20,40})+$/"],
+      ["whose minimum count starts with a zero", "/(\\w{08,})+$/"],
       ["that overflows the stack", "/(?:a?){99999999}/"]
     ])("should refuse a slow regex %s", (_, pattern) => {
       const result = urlPatternMatcher.validatePattern(pattern)
@@ -126,9 +127,11 @@ describe("Pattern safety", () => {
       expect(result.error).toContain("too slow")
     })
 
-    it("should not take long itself to refuse a group repeated thousands of times", () => {
-      const pattern = "/(?:a?){20000}b/"
-
+    it.each([
+      ["repeated thousands of times", "/(?:a?){20000}b/"],
+      ["of many parts", `/(?:${"a?".repeat(100)}){1000}b/`],
+      ["of many alternatives", `/(?:${"(?:a|)".repeat(80)}){1000}b/`]
+    ])("should not take long itself to refuse a group %s", (_, pattern) => {
       expect(
         timed(() => expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(false))
       ).toBeLessThan(1000)
