@@ -114,9 +114,39 @@ describe("Pattern safety", () => {
 
     it.each([
       ["written in capitals", "/([A-Z]+)+$/"],
-      ["made of digits", "/(\\d+)+$/"]
+      ["made of digits", "/(\\d+)+$/"],
+      ["with repeat counts", "/(\\d{1,30}){1,30}$/"],
+      ["that is only slow on long texts", "/([a-z0-9]{8,}-?)+$/"],
+      ["with a high minimum count", "/(\\w{20,40})+$/"],
+      ["whose minimum count starts with a zero", "/(\\w{08,})+$/"],
+      ["that overflows the stack", "/(?:a?){99999999}/"]
     ])("should refuse a slow regex %s", (_, pattern) => {
-      expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(false)
+      const result = urlPatternMatcher.validatePattern(pattern)
+
+      expect(result.isValid).toBe(false)
+      expect(result.error).toContain("too slow")
+    })
+
+    it.each([
+      ["repeated thousands of times", "/(?:a?){20000}b/"],
+      ["of many parts", `/(?:${"a?".repeat(100)}){1000}b/`],
+      ["of many alternatives", `/(?:${"(?:a|)".repeat(80)}){1000}b/`],
+      ["of many alternatives that start empty", `/(?:${"(|a)".repeat(25)}){1000}b/`],
+      ["of many optional brackets", `/(?:${"\\(?".repeat(80)}){1000}b/`]
+    ])("should not take long itself to refuse a group %s", (_, pattern) => {
+      expect(
+        timed(() => expect(urlPatternMatcher.validatePattern(pattern).isValid).toBe(false))
+      ).toBeLessThan(1000)
+    })
+
+    it.each([
+      "/([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})/",
+      "/(\\d{1,3}\\.){3}\\d{1,3}/",
+      "/\\/([a-f0-9]{2}){32}$/",
+      "/(.*)-(.*)-(.*)-(.*)\\.aws\\.com/",
+      "/^(?:[a-z0-9]{2,}\\.)+site\\.com\\/([A-Z]{2,5}-\\d{1,6})/"
+    ])("should accept a sensible regex: %s", pattern => {
+      expect(urlPatternMatcher.validatePattern(pattern)).toMatchObject({ isValid: true })
     })
 
     it("should refuse a slow regex every time, though engines speed up repeats", () => {

@@ -20,6 +20,30 @@ describe("UrlPatternMatcher", () => {
       expect(urlPatternMatcher.detectPatternType("/example\\.com/")).toBe(PATTERN_TYPES.REGEX)
     })
 
+    // Braces hold a repeat count in a regex, not a {variable}
+    it.each([
+      ["/site\\.com\\/(\\d{4})/", "https://site.com/2024/report", "2024"],
+      ["/site\\.com\\/([a-z]{2,})/", "https://site.com/docs", "docs"],
+      ["/site\\.com\\/([A-Z]{2,4}-\\d{1,3})/", "https://site.com/VZ-01", "VZ-01"],
+      ["/^([a-z]{2})\\.site\\.com/", "https://de.site.com/", "de"]
+    ])("should accept repeat counts in a regex: %s", (pattern, url, groupName) => {
+      expect(urlPatternMatcher.validatePattern(pattern)).toEqual({
+        isValid: true,
+        error: null,
+        type: PATTERN_TYPES.REGEX
+      })
+      expect(urlPatternMatcher.match(url, pattern).groupName).toBe(groupName)
+      expect(urlPatternMatcher.validatePattern(`!${pattern}`).isValid).toBe(true)
+    })
+
+    it("should respect the repeat count", () => {
+      const pattern = "/site\\.com\\/(\\d{4})$/"
+
+      expect(urlPatternMatcher.match("https://site.com/2024", pattern).matched).toBe(true)
+      expect(urlPatternMatcher.match("https://site.com/202", pattern).matched).toBe(false)
+      expect(urlPatternMatcher.match("https://site.com/20245", pattern).matched).toBe(false)
+    })
+
     it("should default to simple wildcard for plain domain", () => {
       expect(urlPatternMatcher.detectPatternType("example.com")).toBe(PATTERN_TYPES.SIMPLE_WILDCARD)
     })

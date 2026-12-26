@@ -161,7 +161,7 @@ test.describe("Rule editor - priority and minimum tabs", () => {
 })
 
 test.describe("What a saved rule keeps", () => {
-  const REGEX = "/example\\.com\\/(\\S+)/"
+  const REGEX = "/example\\.com\\/(\\S+-\\d{1,3})/"
 
   test("a regex works as typed in the editor, and is shown that way again", async () => {
     const editor = await openRuleEditor()

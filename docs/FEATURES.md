@@ -183,6 +183,7 @@ host and path, so tabs on one domain can be split by a parameter:
 domain.cz/?ticket={ticket}          -> a group per ticket value
 domain.cz/?ticket=VZ01              -> only that ticket
 /.*domain\.cz.*ticket=([a-z0-9-]+)/ -> same, via regex; the capture names the group
+/domain\.cz.*ticket=([A-Z]{2}\d+)/  -> only two letters and a number; {2} is a count
 ```
 
 With `{variable}` or a regex capture, the captured value becomes the group
