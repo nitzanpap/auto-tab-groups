@@ -4,6 +4,7 @@
  */
 
 import type { CustomRule, PatternConflict, PatternConflictType } from "../types"
+import { PATTERN_TYPES, urlPatternMatcher } from "./UrlPatternMatcher"
 
 /**
  * A pattern in lowercase, as matching ignores case, except for the escapes of a
@@ -13,6 +14,11 @@ function ignoreCase(pattern: string): string {
   return pattern
     .trim()
     .replace(/\\.|[^\\]+/g, part => (part.startsWith("\\") ? part : part.toLowerCase()))
+}
+
+/** Whether a pattern holds a {variable}. The braces in a regex are repeat counts */
+function hasVariables(pattern: string): boolean {
+  return urlPatternMatcher.detectPatternType(pattern) === PATTERN_TYPES.SEGMENT_EXTRACTION
 }
 
 /**
@@ -32,8 +38,8 @@ export function checkPatternOverlap(
   }
 
   // Check segment extraction patterns
-  const srcIsSegment = src.includes("{") && src.includes("}")
-  const tgtIsSegment = tgt.includes("{") && tgt.includes("}")
+  const srcIsSegment = hasVariables(src)
+  const tgtIsSegment = hasVariables(tgt)
 
   if (srcIsSegment || tgtIsSegment) {
     return checkSegmentOverlap(src, tgt, srcIsSegment, tgtIsSegment)

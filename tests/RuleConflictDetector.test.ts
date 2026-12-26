@@ -215,6 +215,10 @@ describe("RuleConflictDetector", () => {
       expect(checkPatternOverlap("/a\\.com\\/(\\S+)/", "/a\\.com\\/(\\s+)/")).toBeNull()
     })
 
+    it("should not take repeat counts in regexes for variables they share", () => {
+      expect(checkPatternOverlap("/^[a-z]{2}\\.a\\.com$/", "/^[a-z]{3}\\.a\\.com$/")).toBeNull()
+    })
+
     it("should ignore other differences in case between regexes, as matching does", () => {
       expect(checkPatternOverlap("/GitHub\\.com\\/\\S/", "/github\\.com\\/\\S/")).toBe(
         "exact_duplicate"

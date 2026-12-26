@@ -197,7 +197,7 @@ describe("What a rule keeps when it is saved", () => {
 
   // Case carries meaning in a regex: \S is the opposite of \s
   it.each(ways)("should keep a regex exactly as typed when %s", async (_, save) => {
-    const patterns = ["/site\\.com\\/(\\S+)/", "!/site\\.com\\/\\D+$/"]
+    const patterns = ["/site\\.com\\/(\\S+)/", "!/site\\.com\\/\\D{2,4}$/"]
 
     await save(patterns)
 

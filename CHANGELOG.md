@@ -52,6 +52,8 @@ for those.
 - The check that refuses regexes too slow to run on every tab missed some, such
   as ones written in capitals, and accepted a refused one on the second try. It
   could also hang on a very slow regex itself ([#127]).
+- The rule editor refused a regex with a repeat count, such as `\d{4}` or
+  `[a-z]{2,}`, because it took the braces for a `{variable}`.
 
 ## [3.16.1]
 

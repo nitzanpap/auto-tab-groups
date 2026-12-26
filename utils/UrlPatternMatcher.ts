@@ -57,6 +57,9 @@ const SLOW_MATCH_MS = 250
 const SLOW_PROBE_MS = 25
 const MAX_PROBE_LENGTH = 24
 
+/** Most times a regex may repeat its groups. Far beyond this, one probe hangs */
+const MAX_GROUP_REPEATS = 1000
+
 /**
  * Pattern validation result with type
  */
@@ -133,14 +136,15 @@ class UrlPatternMatcher {
       return PATTERN_TYPES.TITLE
     }
 
+    // Check for regex patterns (starts and ends with /). Before variables, which
+    // the braces in a regex are not: "\d{4}" is a repeat count
+    if (pattern.startsWith("/") && pattern.endsWith("/")) {
+      return PATTERN_TYPES.REGEX
+    }
+
     // Check for segment extraction patterns (contains {variable})
     if (/\{[^}]+\}/.test(pattern)) {
       return PATTERN_TYPES.SEGMENT_EXTRACTION
-    }
-
-    // Check for regex patterns (starts and ends with /)
-    if (pattern.startsWith("/") && pattern.endsWith("/")) {
-      return PATTERN_TYPES.REGEX
     }
 
     // Default to simple wildcard
@@ -213,7 +217,25 @@ class UrlPatternMatcher {
    * Catches the classic shapes, not every possible one. Patterns that slip
    * through are quarantined by matchRegex() after their first slow run.
    */
-  private backtracksBadly(regex: RegExp): boolean {
+  private backtracksBadly(source: string): boolean {
+    // ponytail: multiplies the counts of groups side by side as well as nested
+    // ones. Parse the nesting if a sensible regex is ever refused for it
+    const groupRepeats = [...source.matchAll(/\)\{(\d+)(?:,(\d*))?\}/g)].reduce(
+      (total, [, min, max]) => total * Math.max(1, Number(min), Number(max || 0)),
+      1
+    )
+    if (groupRepeats > MAX_GROUP_REPEATS) return true
+
+    // "(\w{8,})+" is as bad as "(\w+)+", but only on texts longer than a probe,
+    // so it is also measured with its minimum counts lowered to one
+    const lowered = source.replace(/\{[1-9]\d*/g, "{1")
+
+    return this.isSlowOnProbes(source) || (lowered !== source && this.isSlowOnProbes(lowered))
+  }
+
+  private isSlowOnProbes(source: string): boolean {
+    // With the flag it is matched with, or the probes miss "[A-Z]"
+    const regex = new RegExp(source, "i")
     const started = performance.now()
 
     // One character longer each time, so that a regex far worse than the usual
@@ -223,7 +245,8 @@ class UrlPatternMatcher {
         try {
           regex.test(`${text.repeat(length).slice(0, length)}!`)
         } catch {
-          return false
+          // Too much for the engine, so it would fail on every tab too
+          return true
         }
         if (performance.now() - started > SLOW_PROBE_MS) return true
       }
@@ -1033,10 +1056,10 @@ class UrlPatternMatcher {
     }
 
     try {
-      // With the flag it is matched with, or the probes miss "[A-Z]"
-      const regex = new RegExp(regexStr, "i")
+      // Throws if the syntax is wrong
+      new RegExp(regexStr, "i")
 
-      if (this.backtracksBadly(regex)) {
+      if (this.backtracksBadly(regexStr)) {
         return {
           isValid: false,
           error: "Regex is too slow to run on every tab — avoid nested quantifiers",
