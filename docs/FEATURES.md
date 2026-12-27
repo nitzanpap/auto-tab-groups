@@ -245,11 +245,17 @@ title:*- Figma             -> every Figma document
 - Case-insensitive matching
 - Protocol agnostic (works with http/https)
 - An extraction pattern may hold at most 4 wildcards and `{variables}`
-  combined. Matching them is exponential in that count, and a rules file you
-  imported from someone else is not something to run unbounded work for.
-- A regex pattern that backtracks catastrophically (`/(a+)+$/` and friends) is
-  rejected when the rule is saved or imported. One that gets past the check and
-  turns out slow anyway is skipped from then on, and says so in the console.
+  combined.
+- Regexes and extraction patterns are matched by `utils/BoundedRegex.ts`, not by
+  the browser's own regex engine. That one can take hours over a regex like
+  `/(a+)+$/` and can't be interrupted, and a rules file you imported from someone
+  else is not something to run unbounded work for. The results are the same, but
+  the work for one match has a limit, and a URL that reaches it doesn't match.
+- A regex that reaches the limit on a URL of up to 100 characters would do so on
+  most tabs, so it is skipped until the extension's background script restarts, and
+  the console says so.
+- A regex whose repeated groups add up to thousands of steps, such as
+  `/((ab){100}){100}/`, is rejected when the rule is saved or imported.
 
 ## Export/Import Rules
 

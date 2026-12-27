@@ -8,6 +8,7 @@
  * - Clearing the minimum restores the global setting
  * - Blacklist mode hides the minimum-tabs field
  * - A regex is saved as typed, and a backup is restored with every setting
+ * - A regex that is slow on some addresses doesn't stop the extension
  */
 
 import { type BrowserContext, expect, type Page, test } from "@playwright/test"
@@ -178,6 +179,23 @@ test.describe("What a saved rule keeps", () => {
     const reopened = await openRuleEditor(`?edit=true&ruleId=${rule?.id}`)
     await expect(reopened.locator("#rulePatterns")).toHaveValue(REGEX)
     await reopened.close()
+  })
+
+  // The browser's own regex engine would work on this address for hours, and the
+  // extension couldn't do anything else meanwhile
+  test("a regex that is slow on some addresses doesn't stop the extension", async () => {
+    const slowRegex = "/example\\.com\\/(\\w+)+$/"
+    const editor = await openRuleEditor()
+    await editor.locator("#ruleName").fill("Slow")
+    await editor.locator("#rulePatterns").fill(slowRegex)
+    await editor.locator("#saveButton").click()
+    await expect.poll(async () => (await findRule("Slow"))?.domains).toEqual([slowRegex])
+
+    await enableAutoGroup(popupPage)
+    await createTab(context, `https://example.com/${"a".repeat(60)}!`)
+    await waitForGroup(popupPage, "Example")
+    await createTab(context, "https://example.com/word")
+    await waitForGroup(popupPage, "word")
   })
 
   test("a backup is restored with every setting, without its damaged rule", async () => {

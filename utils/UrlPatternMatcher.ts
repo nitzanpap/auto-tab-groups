@@ -4,6 +4,7 @@
  */
 
 import type { PatternValidationResult } from "../types"
+import { type BoundedRegex, boundedRegex } from "./BoundedRegex"
 
 /**
  * Pattern type identifiers
@@ -41,24 +42,16 @@ export interface MatchOptions {
 export const TITLE_PATTERN_PREFIX = "title:"
 
 /**
- * Most wildcards and variables one extraction pattern may contain.
- *
- * Measured cost of one match against a 60-character URL: 4 wildcards 3ms,
- * 5 wildcards 31ms, 6 wildcards 285ms, 7 wildcards 2.3s. Real patterns use
- * two or three ("*.reddit.com/r/{subreddit}/comments/*" is three), so 4 is
- * both room to work and a ceiling on what a hostile rules file can cost.
+ * Most wildcards and variables one extraction pattern may contain. Real patterns
+ * use two or three ("*.reddit.com/r/{subreddit}/comments/*" is three).
  */
 const MAX_EXTRACTION_WILDCARDS = 4
 
-/** A single match this slow means the pattern, not the machine, is the problem */
-const SLOW_MATCH_MS = 250
-
-/** Budget for the validation probes below, and the length of the longest one */
-const SLOW_PROBE_MS = 25
-const MAX_PROBE_LENGTH = 24
-
-/** Most optional or repeated parts a regex may add up to, or one probe hangs */
-const MAX_REGEX_PARTS = 1000
+/**
+ * A regex that takes too much work on a URL this short does so on most tabs. On a
+ * longer one that can happen to a sensible regex too.
+ */
+const SHORT_URL_LENGTH = 100
 
 /**
  * Pattern validation result with type
@@ -95,8 +88,11 @@ interface SegmentPatternInfo {
 }
 
 class UrlPatternMatcher {
-  /** Regex patterns caught taking too long, skipped until the worker restarts */
-  private slowPatterns = new Set<string>()
+  /** Regex patterns that can't be used, skipped until the worker restarts */
+  private skippedPatterns = new Set<string>()
+
+  /** Prepared regexes by their source, as every rule is tried on every tab */
+  private regexes = new Map<string, BoundedRegex>()
 
   /**
    * Main entry point - matches a URL against a pattern
@@ -205,55 +201,13 @@ class UrlPatternMatcher {
   }
 
   /**
-   * Whether a user's regex backtracks catastrophically.
-   *
-   * A regex is the one pattern type that cannot be made safe by rewriting the
-   * matcher — it is the user's own program, and JavaScript cannot interrupt one
-   * mid-run. So it is measured instead: exponential backtracking is already
-   * obvious on a short string (a few million steps), while any sane regex
-   * finishes a short probe in microseconds. Short probes are what keep this
-   * check itself cheap — the same regex on sixty characters would take hours.
-   *
-   * Catches the classic shapes, not every possible one. Patterns that slip
-   * through are quarantined by matchRegex() after their first slow run.
+   * The first match of a regex in any of the texts. Never uses the browser's own
+   * engine: it can take hours over one, and can't be interrupted.
    */
-  private backtracksBadly(source: string): boolean {
-    // ponytail: multiplies every group's count by every optional or repeated part,
-    // nested or not. Parse the nesting if a sensible regex is ever refused for it
-    const groupRepeats = [...source.matchAll(/\)\{(\d+)(?:,(\d*))?\}/g)].reduce(
-      (total, [, min, max]) => total * Math.max(1, Number(min), Number(max || 0)),
-      1
-    )
-    const parts = (source.match(/[?*+{|]/g) || []).length
-    if (groupRepeats * parts > MAX_REGEX_PARTS) return true
-
-    // "(\w{8,})+" is as bad as "(\w+)+", but only on texts longer than a probe,
-    // so it is also measured with its minimum counts lowered to one
-    const lowered = source.replace(/\{0*[1-9]\d*/g, "{1")
-
-    return this.isSlowOnProbes(source) || (lowered !== source && this.isSlowOnProbes(lowered))
-  }
-
-  private isSlowOnProbes(source: string): boolean {
-    // With the flag it is matched with, or the probes miss "[A-Z]"
-    const regex = new RegExp(source, "i")
-    const started = performance.now()
-
-    // One character longer each time, so that a regex far worse than the usual
-    // ones is caught early instead of hanging this check on a long probe
-    for (let length = 1; length <= MAX_PROBE_LENGTH; length++) {
-      for (const text of ["a", "ab", "a-", "1"]) {
-        try {
-          regex.test(`${text.repeat(length).slice(0, length)}!`)
-        } catch {
-          // Too much for the engine, so it would fail on every tab too
-          return true
-        }
-        if (performance.now() - started > SLOW_PROBE_MS) return true
-      }
-    }
-
-    return false
+  private matchFirst(texts: Iterable<string>, source: string): ReturnType<BoundedRegex> {
+    const regex = this.regexes.get(source) ?? boundedRegex(source)
+    this.regexes.set(source, regex)
+    return regex(texts)
   }
 
   /**
@@ -374,6 +328,11 @@ class UrlPatternMatcher {
       if (search) targets.push(base + search + hash)
     }
     return targets
+  }
+
+  /** One at a time, since a long URL on a long host adds up to a lot of text */
+  private *allTargets(urlObj: URL, bases: readonly string[]): Generator<string> {
+    for (const base of bases) yield* this.matchTargets(urlObj, base)
   }
 
   /**
@@ -576,17 +535,11 @@ class UrlPatternMatcher {
         return { matched: false, extractedValues: {}, groupName: null }
       }
 
-      const regex = this.buildSegmentRegex(patternInfo)
+      const { source } = this.buildSegmentRegex(patternInfo)
 
-      let match: RegExpMatchArray | null = null
-      for (const host of this.candidateHostnames(hostname, options)) {
-        const base = pattern.includes("/") ? host + pathname : host
-        for (const target of this.matchTargets(urlObj, base)) {
-          match = target.match(regex)
-          if (match) break
-        }
-        if (match) break
-      }
+      const hosts = this.candidateHostnames(hostname, options)
+      const bases = pattern.includes("/") ? hosts.map(host => host + pathname) : hosts
+      const match = this.matchFirst(this.allTargets(urlObj, bases), source)
 
       if (!match) {
         return { matched: false, extractedValues: {}, groupName: null }
@@ -594,7 +547,7 @@ class UrlPatternMatcher {
 
       const extractedValues: Record<string, string> = {}
       patternInfo.variables.forEach((variable, index) => {
-        extractedValues[variable.name] = match[index + 1]
+        extractedValues[variable.name] = match[index + 1] ?? ""
       })
 
       const groupName = this.generateGroupName(patternInfo, extractedValues, options)
@@ -735,33 +688,15 @@ class UrlPatternMatcher {
    * Matches using regex patterns
    */
   matchRegex(url: string, pattern: string, options: MatchOptions = {}): MatchResult {
-    // Rules saved before the validation probe existed, or slow only on certain
-    // URLs, get one bad run and are then left out of every later match. In
-    // memory on purpose: a service worker restart is a fair second chance, and
-    // a rule the user has since fixed should not stay broken forever.
-    if (this.slowPatterns.has(pattern)) {
+    // In memory on purpose: a service worker restart is a fair second chance, and a
+    // rule the user has since fixed should not stay broken
+    if (this.skippedPatterns.has(pattern)) {
       return { matched: false, extractedValues: {}, groupName: null }
     }
 
     try {
-      const regexStr = pattern.slice(1, -1)
-      const regex = new RegExp(regexStr, "i")
-
       const urlObj = new URL(url)
-      const started = performance.now()
-
-      let match: RegExpMatchArray | null = null
-      for (const target of this.matchTargets(urlObj, urlObj.hostname + urlObj.pathname)) {
-        match = target.match(regex)
-        if (match) break
-      }
-
-      if (performance.now() - started > SLOW_MATCH_MS) {
-        console.warn(
-          `[UrlPatternMatcher] Pattern "${pattern}" took too long to match and will be skipped`
-        )
-        this.slowPatterns.add(pattern)
-      }
+      const match = this.matchRegexOrSkip(urlObj, pattern)
 
       if (!match) {
         return { matched: false, extractedValues: {}, groupName: null }
@@ -770,7 +705,7 @@ class UrlPatternMatcher {
       const extractedValues: Record<string, string> = {}
       if (match.length > 1) {
         for (let i = 1; i < match.length; i++) {
-          extractedValues[`group${i}`] = match[i]
+          extractedValues[`group${i}`] = match[i] ?? ""
         }
       }
 
@@ -783,6 +718,23 @@ class UrlPatternMatcher {
       }
     } catch {
       return { matched: false, extractedValues: {}, groupName: null }
+    }
+  }
+
+  /**
+   * Leaves a regex out from now on if it can't be used, because it is wrong, too large
+   * or too much work on a short URL.
+   */
+  private matchRegexOrSkip(urlObj: URL, pattern: string): ReturnType<BoundedRegex> {
+    try {
+      const targets = this.matchTargets(urlObj, urlObj.hostname + urlObj.pathname)
+      return this.matchFirst(targets, pattern.slice(1, -1))
+    } catch (error) {
+      if (urlObj.href.length <= SHORT_URL_LENGTH) {
+        console.warn(`[UrlPatternMatcher] Pattern "${pattern}" will be skipped:`, error)
+        this.skippedPatterns.add(pattern)
+      }
+      return null
     }
   }
 
@@ -978,10 +930,6 @@ class UrlPatternMatcher {
    * Validates a segment extraction pattern
    */
   validateSegmentPattern(pattern: string): PatternValidationResultWithType {
-    // Extraction still goes through a regex, because the captures are the
-    // point, and that regex backtracks exponentially in the number of
-    // wildcards and variables: twenty of them took over a minute. Nothing
-    // legible needs more than a handful, so the count is where it is stopped.
     const wildcards = (pattern.match(/\*/g) || []).length + (pattern.match(/\{/g) || []).length
     if (wildcards > MAX_EXTRACTION_WILDCARDS) {
       return {
@@ -1057,16 +1005,8 @@ class UrlPatternMatcher {
     }
 
     try {
-      // Throws if the syntax is wrong
-      new RegExp(regexStr, "i")
-
-      if (this.backtracksBadly(regexStr)) {
-        return {
-          isValid: false,
-          error: "Regex is too slow to run on every tab — avoid nested quantifiers",
-          type: PATTERN_TYPES.REGEX
-        }
-      }
+      // Throws if the syntax is wrong, or the regex too large to match
+      boundedRegex(regexStr)
 
       return { isValid: true, error: null, type: PATTERN_TYPES.REGEX }
     } catch (error) {

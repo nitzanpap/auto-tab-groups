@@ -49,9 +49,11 @@ for those.
 - One damaged rule in an imported file could make the whole import fail, or be
   saved and disturb the order of the others. It is now skipped, and the rest are
   imported ([#127]).
-- The check that refuses regexes too slow to run on every tab missed some, such
-  as ones written in capitals, and accepted a refused one on the second try. It
-  could also hang on a very slow regex itself ([#127]).
+- Some regexes and `{variable}` patterns could freeze the extension when a tab had
+  a long or unusual address, such as `/site\.com\/(\w+)+$/`. A check refused the
+  worst regexes, but it missed many and could freeze too. Matching now takes a
+  limited amount of work whatever the pattern, so regexes that were refused as too
+  slow are accepted ([#127]).
 - The rule editor refused a regex with a repeat count, such as `\d{4}` or
   `[a-z]{2,}`, because it took the braces for a `{variable}` ([#128]).
 
