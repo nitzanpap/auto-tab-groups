@@ -17,6 +17,7 @@ export default defineConfig({
         "services/ai/AiService.ts",
         "services/ai/WebLlmProvider.ts",
         "utils/AiResponseParser.ts",
+        "utils/BoundedRegex.ts",
         "utils/Constants.ts",
         "utils/DomainUtils.ts",
         "utils/PromptTemplates.ts",
