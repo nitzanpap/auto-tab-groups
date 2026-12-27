@@ -53,7 +53,7 @@ for those.
   a long or unusual address, such as `/site\.com\/(\w+)+$/`. A check refused the
   worst regexes, but it missed many and could freeze too. Matching now takes a
   limited amount of work whatever the pattern, so regexes that were refused as too
-  slow are accepted ([#127]).
+  slow are accepted ([#127], [#129]).
 - The rule editor refused a regex with a repeat count, such as `\d{4}` or
   `[a-z]{2,}`, because it took the braces for a `{variable}` ([#128]).
 
@@ -389,3 +389,4 @@ for those.
 [#126]: https://github.com/nitzanpap/auto-tab-groups/pull/126
 [#127]: https://github.com/nitzanpap/auto-tab-groups/pull/127
 [#128]: https://github.com/nitzanpap/auto-tab-groups/pull/128
+[#129]: https://github.com/nitzanpap/auto-tab-groups/pull/129
