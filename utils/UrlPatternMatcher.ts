@@ -91,6 +91,9 @@ class UrlPatternMatcher {
   /** Regex patterns that can't be used, skipped until the worker restarts */
   private skippedPatterns = new Set<string>()
 
+  /** The last URL that was too much work for a regex, as each is matched many times */
+  private tooMuchWork = new Map<string, string>()
+
   /** Prepared regexes by their source, as every rule is tried on every tab */
   private regexes = new Map<string, BoundedRegex>()
 
@@ -726,10 +729,13 @@ class UrlPatternMatcher {
    * or too much work on a short URL.
    */
   private matchRegexOrSkip(urlObj: URL, pattern: string): ReturnType<BoundedRegex> {
+    if (this.tooMuchWork.get(pattern) === urlObj.href) return null
+
     try {
       const targets = this.matchTargets(urlObj, urlObj.hostname + urlObj.pathname)
       return this.matchFirst(targets, pattern.slice(1, -1))
     } catch (error) {
+      this.tooMuchWork.set(pattern, urlObj.href)
       if (urlObj.href.length <= SHORT_URL_LENGTH) {
         console.warn(`[UrlPatternMatcher] Pattern "${pattern}" will be skipped:`, error)
         this.skippedPatterns.add(pattern)

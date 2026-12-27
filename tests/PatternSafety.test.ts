@@ -184,6 +184,21 @@ describe("Pattern safety", () => {
       expect(warn).toHaveBeenCalledTimes(50)
     })
 
+    // Every rule is tried twice for each tab, and again whenever the tab changes
+    it("should not repeat what was too much work on the same long URL", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const long = `https://example.com/${"a".repeat(2000)}`
+      const patterns = Array.from({ length: 50 }, (_, i) => `/(a*)*(a*)*(a*)*\\1\\2\\3!${i}$/`)
+      const matchAll = (on: string) => patterns.map(p => urlPatternMatcher.match(on, p).matched)
+
+      expect(matchAll(long)).not.toContain(true)
+      expect(timed(() => matchAll(long))).toBeLessThan(20)
+
+      // Only that URL, since on a long one the regex isn't to blame
+      expect(warn).not.toHaveBeenCalled()
+      expect(urlPatternMatcher.match("https://example.com/!7", patterns[7]).matched).toBe(true)
+    })
+
     it("should not blame a sensible regex for a huge URL", () => {
       const pattern = "/([\\w-]+)\\.atlassian\\.net\\/browse\\/([A-Z]+)-\\d+/"
 
