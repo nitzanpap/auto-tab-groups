@@ -264,6 +264,64 @@ describe("Color Persistence", () => {
       )
     })
 
+    describe("with a rule that has its own color", () => {
+      /** Generates new colors for one group; returns whether it was recolored */
+      async function isRecolored(title: string, domains: string[], url: string) {
+        tabGroupState.updateFromStorage({
+          ...DEFAULT_STATE,
+          customRules: {
+            "rule-1": {
+              id: "rule-1",
+              name: "Work",
+              domains,
+              color: "pink",
+              enabled: true,
+              priority: 1,
+              createdAt: new Date(0).toISOString()
+            }
+          }
+        })
+        colorMappingState = { Work: "pink", abc: "pink", Example: "blue" }
+        mockBrowser.tabGroups.query.mockResolvedValue([{ id: 1, title, color: "pink" }])
+        mockBrowser.tabs.query.mockResolvedValue([{ id: 1, url, pinned: false, groupId: 1 }])
+
+        await tabGroupService.generateNewColors()
+
+        return mockBrowser.tabGroups.update.mock.calls.length > 0
+      }
+
+      it.each([
+        ["is numbered", "2. Work", ["work.com"], "https://work.com/"],
+        ["is named after part of the address", "abc", ["work.com/{id}"], "https://work.com/abc"],
+        ["is numbered and holds another site", "2. Work", ["work.com"], "https://example.com/"],
+        [
+          "is numbered and named after part of the address",
+          "2. abc",
+          ["work.com/{id}"],
+          "https://work.com/abc"
+        ],
+        ["comes from a catch-all rule", "abc", ["work.com/{id}", "*"], "https://work.com/abc"]
+      ])("should keep it when the rule's group %s", async (_, title, domains, url) => {
+        expect(await isRecolored(title, domains, url)).toBe(false)
+      })
+
+      it("should still recolor a site's group that holds one of the rule's tabs", async () => {
+        expect(await isRecolored("Example", ["work.com"], "https://work.com/")).toBe(true)
+      })
+    })
+
+    // Groups are rebuilt from the color saved under their plain title
+    it("should save the color of a numbered group under its title", async () => {
+      colorMappingState = { Example: "blue" }
+      mockBrowser.tabGroups.query.mockResolvedValue([{ id: 1, title: "2. Example", color: "blue" }])
+
+      await tabGroupService.generateNewColors()
+
+      expect(Object.keys(colorMappingState)).toEqual(["Example"])
+      const { color } = mockBrowser.tabGroups.update.mock.calls[0][1]
+      expect(colorMappingState.Example).toBe(color)
+    })
+
     it("should save new colors to color mapping", async () => {
       colorMappingState = { "Test Group": "blue" }
 

@@ -11,6 +11,22 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- With a minimum group size, a group could form with fewer tabs than the minimum,
+  be taken apart when another tab closed, and then form again. Tabs that stay in
+  another group, such as one you made yourself or a rule's, counted toward the
+  minimum. Now only tabs that really join the new group count.
+- A site's new group no longer takes in tabs that a rule wants in another group
+  that is still too small to form.
+- A catch-all rule with its own minimum now starts its group with all the tabs
+  that were waiting for it, instead of only the last one.
+- Grouping all tabs could move a tab that was still opening into the System group,
+  even if it was pinned or in a group you made or protected.
+- "Generate new colors" changed the color of a rule's group if groups are numbered
+  or the rule names its groups after part of the address. Rules now keep their own
+  color, and the new color of a numbered group is remembered.
+
 ## [3.16.2]
 
 ### Fixed

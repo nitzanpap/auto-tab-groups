@@ -886,17 +886,17 @@ describe("TabGroupService", () => {
         expect(count).toBe(1)
       })
 
-      it("should count tabs with empty URLs for System group", async () => {
+      // They are about to load the address that decides their group
+      it("should not count tabs with empty URLs for System group", async () => {
         mockBrowser.tabs.query.mockResolvedValue([
           { id: 1, url: "", pinned: false },
           { id: 2, url: undefined, pinned: false },
-          { id: 3, url: "https://example.com", pinned: false }
+          { id: 3, url: "chrome://settings/", pinned: false }
         ])
 
         const count = await tabGroupService.countTabsForGroup("System", 1, null)
 
-        // Empty and undefined URLs count as system tabs
-        expect(count).toBe(2)
+        expect(count).toBe(1)
       })
     })
 

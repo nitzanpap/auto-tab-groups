@@ -110,6 +110,27 @@ test.describe("Groups created by other extensions", () => {
     await foreignTab.close()
   })
 
+  test("tabs in their group don't help a group of ours reach its minimum", async () => {
+    const foreignTab = await createTab(context, TEST_URLS.domain1Page2)
+    await createForeignGroup(popupPage, SESSION_TITLE, "example.com/page2")
+
+    // One loose tab of the same site, below the minimum on its own
+    await createTab(context, TEST_URLS.domain1)
+    await createTab(context, TEST_URLS.domain2)
+    await createTab(context, TEST_URLS.domain2Page2)
+    await setMinimumTabs(popupPage, 2)
+    await enableAutoGroup(popupPage)
+
+    // Tabs are grouped in order, so by now the loose tab has been looked at
+    await waitForGroup(popupPage, "Httpbin")
+
+    const titles = (await getTabGroups(popupPage)).map(group => group.title)
+    expect(titles).toContain(SESSION_TITLE)
+    expect(titles).not.toContain("Example")
+
+    await foreignTab.close()
+  })
+
   test("a tab navigating inside their group is not pulled out of it", async () => {
     const foreignTab = await createTab(context, TEST_URLS.domain3)
     const foreignGroupId = await createForeignGroup(
