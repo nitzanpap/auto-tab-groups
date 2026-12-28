@@ -41,6 +41,7 @@ class TabGroupServiceSimplified {
   // ponytail: entries for closed tabs linger until the service worker restarts; tiny
   private refileTimes = new Map<number, number[]>()
   private bulkOperationInProgress = false
+  private groupingUnviewedTabs = false
 
   markAsNewTab(tabId: number): void {
     this.recentlyCreatedTabIds.add(tabId)
@@ -66,7 +67,7 @@ class TabGroupServiceSimplified {
    * untouched.
    */
   private shouldWaitForFirstView(tab: Browser.tabs.Tab): boolean {
-    if (!tabGroupState.deferGroupingUntilSeen) return false
+    if (!tabGroupState.deferGroupingUntilSeen || this.groupingUnviewedTabs) return false
     if (tab.active) return false
     if (!tab.openerTabId) return false
     return tab.id !== undefined && this.recentlyCreatedTabIds.has(tab.id)
@@ -593,66 +594,90 @@ class TabGroupServiceSimplified {
   }
 
   /**
-   * Counts tabs that would belong to the same group
+   * The tabs that a new group with this title would get: ungrouped ones, and
+   * ones waiting in the catch-all group until this group exists. Tabs in any
+   * other group stay where they are.
+   *
+   * Both the minimum size check and the filling of a new group use this list. A
+   * group that gets fewer tabs than were counted is taken apart when the next
+   * tab closes, only to be made again.
+   */
+  private async findTabsForNewGroup(
+    expectedTitle: string,
+    windowId: number,
+    customRule: MatchedRule | CustomRule | null
+  ): Promise<Browser.tabs.Tab[]> {
+    const isCatchAll = !!customRule && rulesService.isCatchAllRule(customRule)
+    // One that needs a single tab leaves the others to be filed when they change
+    const takesLeftovers = isCatchAll && this.getEffectiveMinimumTabs(customRule) > 1
+
+    const groups = await browser.tabGroups.query({ windowId })
+    const found: Browser.tabs.Tab[] = []
+
+    for (const tab of await browser.tabs.query({ windowId })) {
+      // A blank tab is about to load its real address, which decides its group
+      if (tab.pinned || !tab.url) continue
+
+      // Checked before the rules: it settles most tabs, and matching every rule
+      // against every tab is slow
+      if (!customRule && this.getSiteTitle(tab.url) !== expectedTitle) continue
+
+      const isGrouped = tab.groupId && tab.groupId !== -1
+      if (isGrouped && !(await this.isWaitingInCatchAll(tab, expectedTitle, groups))) continue
+      if (await rulesService.findBlacklistMatch(tab.url, tab.title)) continue
+
+      let title: string | null | undefined
+      if (isCatchAll) {
+        const rule =
+          (await rulesService.findMatchingRule(tab.url, tab.title)) ??
+          (takesLeftovers && this.isLeftover(tab, groups)
+            ? await rulesService.findCatchAllRule(tab.url, tab.title)
+            : null)
+        title = rule?.effectiveGroupName
+      } else {
+        title = await this.getExpectedGroupTitle(tab)
+      }
+      if (title === expectedTitle) found.push(tab)
+    }
+
+    return found
+  }
+
+  /** The title of the group a page's site gets when no rule takes it */
+  private getSiteTitle(url: string): string {
+    const domain = extractDomain(url, tabGroupState.groupByMode === "subdomain")
+    return getDomainDisplayName(domain || "")
+  }
+
+  /**
+   * Whether a new catch-all group may take this ungrouped tab, which no rule
+   * matches: not if it waits to be viewed, or if its site has a group.
+   *
+   * ponytail: takes tabs of a site with enough of them for a group that isn't
+   * made yet. They move there the next time they change.
+   */
+  private isLeftover(tab: Browser.tabs.Tab, groups: Browser.tabGroups.TabGroup[]): boolean {
+    if (this.shouldWaitForFirstView(tab)) return false
+    if (tabGroupState.groupByMode === "rules-only") return true
+
+    const siteTitle = this.getSiteTitle(tab.url || "")
+    return !groups.some(group => this.hasTitle(group, siteTitle))
+  }
+
+  /**
+   * Counts the tabs a new group with this title would have, including the tab
+   * it is made for, wherever that one is now
    */
   async countTabsForGroup(
     expectedTitle: string,
     windowId: number,
-    customRule: MatchedRule | CustomRule | null
+    customRule: MatchedRule | CustomRule | null,
+    tabId?: number
   ): Promise<number> {
     try {
-      const tabs = await browser.tabs.query({ windowId })
-      let count = 0
-
-      for (const tab of tabs) {
-        if (tab.pinned) continue
-
-        // Skip blacklisted tabs from count
-        const blacklisted = await rulesService.findBlacklistMatch(tab.url || "", tab.title)
-        if (blacklisted) continue
-
-        if (customRule) {
-          const expectedGroupName =
-            "effectiveGroupName" in customRule ? customRule.effectiveGroupName : customRule.name
-
-          // A catch-all rule only owns tabs that no normal rule claimed.
-          // ponytail: in domain mode this over-counts tabs that domain grouping
-          // will happily group itself. Harmless — over-counting only makes the
-          // leftovers group easier to form, and its minimum is usually 1.
-          const isCatchAll = rulesService.isCatchAllRule(customRule)
-          if (isCatchAll && (await rulesService.findMatchingRule(tab.url || "", tab.title))) {
-            continue
-          }
-
-          const matchingRule = isCatchAll
-            ? await rulesService.findCatchAllRule(tab.url || "", tab.title)
-            : await rulesService.findMatchingRule(tab.url || "", tab.title)
-          const matchGroupName = matchingRule
-            ? matchingRule.effectiveGroupName || matchingRule.name
-            : null
-          if (matchingRule && matchGroupName === expectedGroupName) {
-            count++
-          }
-        } else {
-          // Handle empty/undefined URLs and system URLs as System tabs
-          if (expectedTitle === "System") {
-            const tabDomain = extractDomain(tab.url || "", false)
-            if (!tab.url || tab.url === "" || tabDomain === "system") {
-              count++
-              continue
-            }
-          }
-
-          const includeSubDomain = tabGroupState.groupByMode === "subdomain"
-          const domain = extractDomain(tab.url || "", includeSubDomain)
-          const displayName = getDomainDisplayName(domain || "")
-          if (displayName === expectedTitle) {
-            count++
-          }
-        }
-      }
-
-      return count
+      const tabs = await this.findTabsForNewGroup(expectedTitle, windowId, customRule)
+      const others = tabs.filter(tab => tab.id !== tabId).length
+      return tabId === undefined ? others : others + 1
     } catch (error) {
       console.error(`[TabGroupService] Error counting tabs:`, error)
       return 0
@@ -717,9 +742,13 @@ class TabGroupServiceSimplified {
       return true
     }
 
-    // Check minimum threshold before creating new group
-    const tabCount = await this.countTabsForGroup(expectedTitle, tab.windowId!, customRule)
+    // Check minimum threshold before creating new group. Counting is slow, and
+    // this tab is enough for a minimum of 1
     const minimumTabs = this.getEffectiveMinimumTabs(customRule)
+    const tabCount =
+      minimumTabs > 1
+        ? await this.countTabsForGroup(expectedTitle, tab.windowId!, customRule, tabId)
+        : 1
 
     console.log(
       `[TabGroupService] Tab count for "${expectedTitle}": ${tabCount}, minimum: ${minimumTabs}`
@@ -791,22 +820,22 @@ class TabGroupServiceSimplified {
    * Whether a tab is only in the catch-all group because the group it belongs
    * in, now created under this title, didn't exist yet.
    */
-  private async isWaitingInCatchAll(tab: Browser.tabs.Tab, title: string): Promise<boolean> {
+  private async isWaitingInCatchAll(
+    tab: Browser.tabs.Tab,
+    title: string,
+    groups: Browser.tabGroups.TabGroup[]
+  ): Promise<boolean> {
+    const group = groups.find(({ id }) => id === tab.groupId)
+    if (!group || this.hasTitle(group, title) || this.isProtectedTitle(group.title)) return false
+
+    // Checked before the rules: it settles most tabs, and matching every rule
+    // against every grouped tab is slow
     const catchAll = await rulesService.findCatchAllRule(tab.url || "", tab.title)
-    if (!catchAll) return false
-
-    try {
-      // Checked before the rules: it settles most tabs, and matching every
-      // rule against every grouped tab is slow
-      const group = await browser.tabGroups.get(tab.groupId)
-      if (!this.hasTitle(group, catchAll.effectiveGroupName || catchAll.name)) return false
-      if (this.hasTitle(group, title) || this.isProtectedTitle(group.title)) return false
-
-      return (await this.getExpectedGroupTitle(tab)) === title
-    } catch {
-      // Group vanished between reads
+    if (!catchAll || !this.hasTitle(group, catchAll.effectiveGroupName || catchAll.name)) {
       return false
     }
+
+    return (await this.getExpectedGroupTitle(tab)) === title
   }
 
   /**
@@ -822,44 +851,8 @@ class TabGroupServiceSimplified {
       const existingGroup = await this.findGroupByTitle(expectedTitle, windowId)
       if (!existingGroup) return
 
-      const allTabs = await browser.tabs.query({ windowId })
-      const tabsToGroup: number[] = []
-
-      for (const otherTab of allTabs) {
-        if (otherTab.pinned) continue
-
-        const isGrouped = otherTab.groupId && otherTab.groupId !== -1
-        if (isGrouped && !(await this.isWaitingInCatchAll(otherTab, expectedTitle))) continue
-
-        // Skip blacklisted tabs
-        const blacklisted = await rulesService.findBlacklistMatch(
-          otherTab.url || "",
-          otherTab.title
-        )
-        if (blacklisted) continue
-
-        let shouldGroup = false
-        if (customRule) {
-          const matchingRule = await rulesService.findMatchingRule(
-            otherTab.url || "",
-            otherTab.title
-          )
-          // By group name, not rule name: a rule with a {variable} or a regex
-          // capture makes a separate group for each value
-          shouldGroup =
-            !!matchingRule &&
-            (matchingRule.effectiveGroupName || matchingRule.name) === expectedTitle
-        } else {
-          const includeSubDomain = tabGroupState.groupByMode === "subdomain"
-          const domain = extractDomain(otherTab.url || "", includeSubDomain)
-          const displayName = getDomainDisplayName(domain || "")
-          shouldGroup = displayName === expectedTitle
-        }
-
-        if (shouldGroup && otherTab.id) {
-          tabsToGroup.push(otherTab.id)
-        }
-      }
+      const tabs = await this.findTabsForNewGroup(expectedTitle, windowId, customRule)
+      const tabsToGroup = tabs.flatMap(tab => tab.id ?? [])
 
       if (tabsToGroup.length > 0) {
         await withTabEditRetry(() =>
@@ -920,6 +913,18 @@ class TabGroupServiceSimplified {
   }
 
   /**
+   * Files a tab that has no address yet under System. It doesn't go through
+   * handleTabUpdate, so check here for the tabs that one leaves alone.
+   */
+  private async groupBlankTab(tabId: number, tab: Browser.tabs.Tab): Promise<void> {
+    if (!tabGroupState.groupNewTabs || !tabGroupState.systemGroupEnabled) return
+    if (tab.pinned || (await this.isInProtectedGroup(tab))) return
+    if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) return
+
+    await this.moveTabToTargetGroup(tabId, tab, "System", null, "grey")
+  }
+
+  /**
    * Groups all tabs in the current window
    */
   async groupAllTabs(): Promise<boolean> {
@@ -942,9 +947,7 @@ class TabGroupServiceSimplified {
 
           // Handle tabs with empty/undefined URLs as potential new tabs
           if (!tab.url || tab.url === "") {
-            if (tabGroupState.groupNewTabs && tabGroupState.systemGroupEnabled) {
-              await this.moveTabToTargetGroup(tab.id, tab, "System", null, "grey")
-            }
+            await this.groupBlankTab(tab.id, tab)
             continue
           }
 
@@ -969,6 +972,7 @@ class TabGroupServiceSimplified {
    */
   async groupAllTabsManually(): Promise<boolean> {
     this.bulkOperationInProgress = true
+    this.groupingUnviewedTabs = true
     try {
       console.log(`[TabGroupService] Starting manual bulk grouping`)
 
@@ -983,9 +987,7 @@ class TabGroupServiceSimplified {
 
           // Handle tabs with empty/undefined URLs as potential new tabs
           if (!tab.url || tab.url === "") {
-            if (tabGroupState.groupNewTabs && tabGroupState.systemGroupEnabled) {
-              await this.moveTabToTargetGroup(tab.id, tab, "System", null, "grey")
-            }
+            await this.groupBlankTab(tab.id, tab)
             continue
           }
 
@@ -1012,6 +1014,7 @@ class TabGroupServiceSimplified {
       return false
     } finally {
       this.bulkOperationInProgress = false
+      this.groupingUnviewedTabs = false
     }
   }
 
@@ -1215,6 +1218,21 @@ class TabGroupServiceSimplified {
   }
 
   /**
+   * Whether a rule with its own color made this group. A rule with a capture
+   * names its groups after what it captured, so its tabs have to tell.
+   */
+  private async isNamedByColoredRule(group: Browser.tabGroups.TabGroup): Promise<boolean> {
+    for (const tab of await browser.tabs.query({ groupId: group.id })) {
+      const url = tab.url || ""
+      const rule =
+        (await rulesService.findMatchingRule(url, tab.title)) ??
+        (await rulesService.findCatchAllRule(url, tab.title))
+      if (rule?.color && this.hasTitle(group, rule.effectiveGroupName)) return true
+    }
+    return false
+  }
+
+  /**
    * Generates new random colors for all groups
    */
   async generateNewColors(): Promise<boolean> {
@@ -1237,7 +1255,8 @@ class TabGroupServiceSimplified {
       const newColorMapping = { ...colorMappingValue }
 
       for (const group of groups) {
-        if (customRuleNames.has(group.title || "")) {
+        const title = stripIndexPrefix(group.title || "")
+        if (customRuleNames.has(title) || customRuleNames.has(group.title || "")) {
           continue
         }
 
@@ -1247,13 +1266,15 @@ class TabGroupServiceSimplified {
           continue
         }
 
+        if (await this.isNamedByColoredRule(group)) continue
+
         const randomColor = getRandomTabGroupColor()
 
         try {
           await browser.tabGroups.update(group.id, {
             color: randomColor as Browser.tabGroups.Color
           })
-          newColorMapping[group.title || ""] = randomColor
+          newColorMapping[title] = randomColor
         } catch (error) {
           console.warn(`[TabGroupService] Failed to update color:`, error)
         }

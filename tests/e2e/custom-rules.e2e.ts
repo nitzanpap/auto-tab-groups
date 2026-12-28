@@ -22,6 +22,7 @@ import {
   getTabs,
   launchExtensionContext,
   openPopup,
+  sendMessage,
   setGroupByMode,
   setMinimumTabs,
   TEST_URLS,
@@ -148,6 +149,25 @@ test.describe("Custom Rules", () => {
 
     // Cleanup
     await tab.close()
+  })
+
+  test("generating new colors keeps a rule's color on a group it named", async () => {
+    await addCustomRule(popupPage, {
+      name: "Pages",
+      domains: ["example.com/{page}"],
+      color: "pink",
+      enabled: true
+    })
+    await enableAutoGroup(popupPage)
+    await createTab(context, TEST_URLS.domain1Page2)
+    await waitForGroup(popupPage, "page2")
+
+    // Colors are random, so a single round could pick the same one by chance
+    for (let round = 0; round < 5; round++) {
+      await sendMessage(popupPage, "generateNewColors")
+      const groups = await getTabGroups(popupPage)
+      expect(groups.find(group => group.title === "page2")?.color).toBe("pink")
+    }
   })
 
   test("disabled rule does not apply - tabs grouped by domain instead", async () => {
