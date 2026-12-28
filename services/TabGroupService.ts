@@ -780,7 +780,11 @@ class TabGroupServiceSimplified {
     // Create new group
     console.log(`[TabGroupService] Creating new group "${expectedTitle}"`)
 
-    const groupId = await withTabEditRetry(() => browser.tabs.group({ tabIds: [tabId] }))
+    // Without a window, the group is made in the one used last and the tab moves
+    // there. In Firefox that can be a web app window, which has no tab bar
+    const groupId = await withTabEditRetry(() =>
+      browser.tabs.group({ tabIds: [tabId], createProperties: { windowId: tab.windowId } })
+    )
 
     try {
       const updateOptions: Browser.tabGroups.UpdateProperties = {

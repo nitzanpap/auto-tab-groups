@@ -26,6 +26,10 @@ for those.
 - "Generate new colors" changed the color of a rule's group if groups are numbered
   or the rule names its groups after part of the address. Rules now keep their own
   color, and the new color of a numbered group is remembered ([#131]).
+- A tab that opened in one window could move to another when its group was made,
+  because the new group went to the window used last. In Firefox, a link opened
+  from another app could end up inside a web app window. New groups are now made
+  in the tab's own window.
 
 ## [3.16.2]
 

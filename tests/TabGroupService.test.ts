@@ -372,7 +372,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.groupAllTabs()
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
     })
 
     it("should skip empty URL tabs when groupNewTabs is disabled", async () => {
@@ -396,7 +399,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.groupAllTabs()
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
     })
   })
 
@@ -424,7 +430,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.groupAllTabsManually()
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
     })
 
     it("should skip empty URL tabs when groupNewTabs is disabled", async () => {
@@ -697,7 +706,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.handleTabUpdate(1)
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
       expect(mockBrowser.tabs.group).not.toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 5 })
       )
