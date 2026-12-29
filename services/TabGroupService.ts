@@ -116,7 +116,9 @@ class TabGroupServiceSimplified {
     try {
       result = await this._doHandleTabUpdate(tabId, forceGrouping)
       if (result && !this.bulkOperationInProgress) {
-        await tabSortService.applySorting()
+        // Its group may be in another window than the one in use
+        const tab = await browser.tabs.get(tabId).catch(() => null)
+        await tabSortService.applySorting(tab?.windowId)
       }
     } finally {
       this.processingTabs.delete(tabId)
@@ -780,7 +782,13 @@ class TabGroupServiceSimplified {
     // Create new group
     console.log(`[TabGroupService] Creating new group "${expectedTitle}"`)
 
-    const groupId = await withTabEditRetry(() => browser.tabs.group({ tabIds: [tabId] }))
+    // Without a window, the browser makes the group in the one used last and
+    // moves the tab there. Read on every try: tabs can't be edited while one is
+    // dragged, and the drag may end in another window.
+    const groupId = await withTabEditRetry(async () => {
+      const { windowId } = await browser.tabs.get(tabId)
+      return await browser.tabs.group({ tabIds: [tabId], createProperties: { windowId } })
+    })
 
     try {
       const updateOptions: Browser.tabGroups.UpdateProperties = {

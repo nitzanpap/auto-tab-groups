@@ -719,18 +719,17 @@ export default defineBackground(() => {
 
             const { groupName: sugGroupName, color: sugColor, tabs: sugTabs } = msg.suggestion
             const staleTabIds: number[] = []
-            const validTabIds: number[] = []
+            const validTabs: Browser.tabs.Tab[] = []
 
             for (const tabInfo of sugTabs) {
               try {
-                await browser.tabs.get(tabInfo.tabId)
-                validTabIds.push(tabInfo.tabId)
+                validTabs.push(await browser.tabs.get(tabInfo.tabId))
               } catch {
                 staleTabIds.push(tabInfo.tabId)
               }
             }
 
-            if (validTabIds.length === 0) {
+            if (validTabs.length === 0) {
               result = {
                 success: false,
                 error: "All suggested tabs have been closed",
@@ -745,8 +744,10 @@ export default defineBackground(() => {
                 break
               }
 
+              // In the tabs' own window, not the one the suggestion is applied from
               const sugGroupId = await browser.tabs.group({
-                tabIds: validTabIds as [number, ...number[]]
+                tabIds: validTabs.map(tab => tab.id) as [number, ...number[]],
+                createProperties: { windowId: validTabs[0].windowId }
               })
               await browser.tabGroups.update(sugGroupId, {
                 title: sugGroupName,

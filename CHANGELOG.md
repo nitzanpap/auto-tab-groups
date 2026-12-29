@@ -13,6 +13,12 @@ for those.
 
 ### Fixed
 
+- With several windows open, a page that loaded in one of them could jump to the
+  window you used last when it started a new group. A link opened from another
+  app could end up in a Firefox web app's window. New groups now stay in the
+  window their tab is in, and so do groups made from an AI suggestion.
+- Turning off group numbers now removes them in every window. Before, they stayed
+  in the other windows, where a site could then get a second group.
 - With a minimum group size, a group could form with fewer tabs than the minimum,
   be taken apart when another tab closed, and then form again. Tabs that stay in
   another group, such as one you made yourself or a rule's, counted toward the

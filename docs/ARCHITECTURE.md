@@ -37,9 +37,12 @@ Browsers do not allow empty tab groups. This means:
 ### Creating Groups (Correct Approach)
 
 ```javascript
-// Move tab to group (browser creates it automatically)
+// Move tab to group (browser creates it automatically). Always name the window:
+// without one, the group is made in the window used last and the tab moves there
+const { windowId } = await browser.tabs.get(tabId)
 const groupId = await browser.tabs.group({
   tabIds: [tabId],
+  createProperties: { windowId },
 })
 
 // Set the group title
@@ -54,7 +57,8 @@ await browser.tabGroups.update(groupId, {
 // Move tab(s) to new or existing group
 browser.tabs.group({
   tabIds: [tabId1, tabId2, ...],
-  groupId?: existingGroupId  // Optional: specify existing group
+  groupId?: existingGroupId, // Add to this group, or
+  createProperties?: { windowId } // make a new one in this window
 })
 
 // Update group properties
@@ -71,7 +75,7 @@ browser.tabGroups.query({
 
 ## Benefits
 
-- **Reliability**: No state sync issues, no race conditions, browser is always authoritative
+- **Reliability**: No state sync issues, browser is always authoritative
 - **Simplicity**: ~150 lines vs ~1000+ lines, single service instead of many modules
 - **Performance**: No complex state rebuilding, direct browser queries only when needed
 - **Maintainability**: Stateless operations, clear linear logic flow

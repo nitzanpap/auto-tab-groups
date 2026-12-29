@@ -365,6 +365,7 @@ describe("TabGroupService", () => {
     it("should group empty URL tabs into System when groupNewTabs is enabled", async () => {
       tabGroupState.groupNewTabs = true
       const tabData = { id: 1, url: "", groupId: -1, pinned: false, windowId: 1 }
+      mockBrowser.tabs.get.mockResolvedValue(tabData)
       mockBrowser.tabs.query.mockResolvedValue([tabData])
       mockBrowser.tabGroups.query.mockResolvedValue([])
       mockBrowser.tabs.group.mockResolvedValue(100)
@@ -372,7 +373,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.groupAllTabs()
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
     })
 
     it("should skip empty URL tabs when groupNewTabs is disabled", async () => {
@@ -389,6 +393,7 @@ describe("TabGroupService", () => {
     it("should handle undefined URL tabs as potential new tabs", async () => {
       tabGroupState.groupNewTabs = true
       const tabData = { id: 1, url: undefined, groupId: -1, pinned: false, windowId: 1 }
+      mockBrowser.tabs.get.mockResolvedValue(tabData)
       mockBrowser.tabs.query.mockResolvedValue([tabData])
       mockBrowser.tabGroups.query.mockResolvedValue([])
       mockBrowser.tabs.group.mockResolvedValue(100)
@@ -396,7 +401,46 @@ describe("TabGroupService", () => {
 
       await tabGroupService.groupAllTabs()
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
+    })
+  })
+
+  // The browser makes a group in the window used last when it isn't given one
+  describe("the window of a new group", () => {
+    const tab = {
+      id: 1,
+      url: "https://site.com/",
+      groupId: -1,
+      pinned: false,
+      windowId: 7
+    } as Browser.tabs.Tab
+    const newGroupIn = (windowId: number) => ({ tabIds: [1], createProperties: { windowId } })
+
+    beforeEach(() => {
+      mockBrowser.tabs.get.mockResolvedValue(tab)
+      mockBrowser.tabs.query.mockResolvedValue([])
+      mockBrowser.tabGroups.query.mockResolvedValue([])
+      mockBrowser.tabs.group.mockResolvedValue(100)
+    })
+
+    it("should be the one its tab is in", async () => {
+      await tabGroupService.moveTabToTargetGroup(1, tab, "Site")
+
+      expect(mockBrowser.tabs.group.mock.calls).toEqual([[newGroupIn(7)]])
+    })
+
+    it("should be the one its tab was dragged to while tabs couldn't be edited", async () => {
+      mockBrowser.tabs.group.mockImplementationOnce(async () => {
+        mockBrowser.tabs.get.mockResolvedValue({ ...tab, windowId: 8 })
+        throw new Error("Tabs cannot be edited right now (user may be dragging a tab).")
+      })
+
+      await tabGroupService.moveTabToTargetGroup(1, tab, "Site")
+
+      expect(mockBrowser.tabs.group.mock.calls).toEqual([[newGroupIn(7)], [newGroupIn(8)]])
     })
   })
 
@@ -417,6 +461,7 @@ describe("TabGroupService", () => {
     it("should group empty URL tabs into System when groupNewTabs is enabled", async () => {
       tabGroupState.groupNewTabs = true
       const tabData = { id: 1, url: "", groupId: -1, pinned: false, windowId: 1 }
+      mockBrowser.tabs.get.mockResolvedValue(tabData)
       mockBrowser.tabs.query.mockResolvedValue([tabData])
       mockBrowser.tabGroups.query.mockResolvedValue([])
       mockBrowser.tabs.group.mockResolvedValue(100)
@@ -424,7 +469,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.groupAllTabsManually()
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
     })
 
     it("should skip empty URL tabs when groupNewTabs is disabled", async () => {
@@ -697,7 +745,10 @@ describe("TabGroupService", () => {
 
       await tabGroupService.handleTabUpdate(1)
 
-      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({ tabIds: [1] })
+      expect(mockBrowser.tabs.group).toHaveBeenCalledWith({
+        tabIds: [1],
+        createProperties: { windowId: 1 }
+      })
       expect(mockBrowser.tabs.group).not.toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 5 })
       )
