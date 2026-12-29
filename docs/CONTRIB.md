@@ -76,20 +76,24 @@ Two rules keep the suite deterministic:
 
 - **Launch through `launchExtensionContext()`** rather than calling
   `chromium.launchPersistentContext` directly. It loads the built extension and
-  installs the fixture routes described below.
+  serves every page from this machine, as described below.
 - **Never sleep before an assertion.** The extension applies changes
   asynchronously, so a fixed `waitForTimeout` either flakes on a slow machine or
   wastes time on a fast one. Use `waitForGroup`, `waitForGroups`,
   `waitForTabInGroup` and friends, which poll until the condition holds. A fixed
   wait is only acceptable before asserting that something did *not* happen.
 
-### Fixtures
+### Pages are served locally
 
-`serveFixtures()` fulfils every http(s) request from memory. Grouping is keyed
-on the hostname, so tests need several distinct domains — but none of them need
-to be real, and depending on third-party uptime inside a timing-sensitive suite
-was the main source of flakiness. `TEST_URLS` hostnames stay as they are; only
-the network round trip disappears.
+The launcher sends every request to a small web server on this machine. Grouping
+is keyed on the hostname, so tests need several distinct domains, but none of
+them need to be real, and depending on third-party uptime inside a
+timing-sensitive suite was the main source of flakiness. `TEST_URLS` hostnames
+stay as they are; only the network round trip disappears. The server makes its
+own certificate with `openssl`, which macOS and GitHub's runners include.
+
+Don't use Playwright's `context.route` for this. It misses pages that the browser
+opens itself, such as with `chrome.tabs.create`, so those load from the internet.
 
 ## Development Workflow
 
