@@ -37,9 +37,12 @@ Browsers do not allow empty tab groups. This means:
 ### Creating Groups (Correct Approach)
 
 ```javascript
-// Move tab to group (browser creates it automatically)
+// Move tab to group (browser creates it automatically). Always name the window:
+// without one, the group is made in the window used last and the tab moves there
+const { windowId } = await browser.tabs.get(tabId)
 const groupId = await browser.tabs.group({
   tabIds: [tabId],
+  createProperties: { windowId },
 })
 
 // Set the group title
@@ -54,7 +57,8 @@ await browser.tabGroups.update(groupId, {
 // Move tab(s) to new or existing group
 browser.tabs.group({
   tabIds: [tabId1, tabId2, ...],
-  groupId?: existingGroupId  // Optional: specify existing group
+  groupId?: existingGroupId, // Add to this group, or
+  createProperties?: { windowId } // make a new one in this window
 })
 
 // Update group properties
@@ -71,10 +75,18 @@ browser.tabGroups.query({
 
 ## Benefits
 
-- **Reliability**: No state sync issues, no race conditions, browser is always authoritative
+- **Reliability**: No state sync issues, browser is always authoritative
 - **Simplicity**: ~150 lines vs ~1000+ lines, single service instead of many modules
 - **Performance**: No complex state rebuilding, direct browser queries only when needed
 - **Maintainability**: Stateless operations, clear linear logic flow
+
+## One Tab at a Time
+
+Looking for a group and then making it takes several browser calls. When tabs are
+handled together, each can find that the group doesn't exist yet and make its own.
+So `TabGroupService.inTurn()` files tabs one after another. Anything that can make
+a group from a tab event has to go through it, and work done in a turn must never
+wait for another turn: it would wait for itself, and all grouping would stop.
 
 ## Retry Mechanism: Exponential Backoff
 

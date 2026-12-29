@@ -27,7 +27,8 @@ import {
   setMinimumTabs,
   TEST_URLS,
   ungroupAllTabs,
-  waitForGroup
+  waitForGroup,
+  waitForTabInGroup
 } from "./helpers/extension-helpers"
 
 let context: BrowserContext
@@ -92,8 +93,9 @@ test.describe("Custom Rules", () => {
     const tab1 = await createTab(context, TEST_URLS.domain1)
     const tab2 = await createTab(context, TEST_URLS.domain2)
 
-    // Wait for group to be created with the rule name
-    await waitForGroup(popupPage, "Test Sites")
+    // Wait for both tabs: the group exists before the second one is in it
+    await waitForTabInGroup(popupPage, "example.com", "Test Sites")
+    await waitForTabInGroup(popupPage, "httpbin.org", "Test Sites")
 
     // Verify the rule group exists
     const groups = await getTabGroups(popupPage)
@@ -258,8 +260,9 @@ test.describe("Custom Rules", () => {
     const tab1 = await createTab(context, TEST_URLS.subDomain1) // api.github.com
     const tab2 = await createTab(context, TEST_URLS.subDomain2) // docs.github.com
 
-    // Wait for group to be created with the rule name
-    await waitForGroup(popupPage, "GitHub")
+    // Wait for both tabs: the group exists before the second one is in it
+    await waitForTabInGroup(popupPage, "api.github.com", "GitHub")
+    await waitForTabInGroup(popupPage, "docs.github.com", "GitHub")
 
     // Verify the rule group exists
     const groups = await getTabGroups(popupPage)

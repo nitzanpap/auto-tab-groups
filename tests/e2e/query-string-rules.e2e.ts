@@ -98,12 +98,8 @@ test.describe("Grouping by query string", () => {
     await createTab(context, `https://domain.cz/detail?ticket=VZ01&view=full`)
 
     const group = await waitForGroup(popupPage, "VZ01")
-    const tabs = await popupPage.evaluate(
-      async groupId => (await chrome.tabs.query({ groupId })).length,
-      group.id
-    )
-
-    expect(tabs).toBe(2)
+    // The group exists before its second tab is in it
+    await expect.poll(async () => (await getTabsInGroup(popupPage, group.id)).length).toBe(2)
   })
 
   test("extracts a query value with a segment pattern", async () => {

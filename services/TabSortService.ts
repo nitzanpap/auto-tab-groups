@@ -56,15 +56,15 @@ function countGroupsInPlace(
 
 class TabSortService {
   /**
-   * Sorts tab groups alphabetically by title (A-Z or Z-A) in the current
-   * window and keeps them right after the pinned tabs, so ungrouped tabs end
-   * up after every group. When indexing is enabled, applies numbered
-   * prefixes to titles.
+   * Sorts tab groups alphabetically by title (A-Z or Z-A) in a window, the
+   * current one unless given, and keeps them right after the pinned tabs, so
+   * ungrouped tabs end up after every group. When indexing is enabled, applies
+   * numbered prefixes to titles.
    *
    * Only groups are moved, never ungrouped tabs, and a group already in its
    * slot is not moved.
    */
-  async sortGroups(): Promise<void> {
+  async sortGroups(inWindowId?: number): Promise<void> {
     const tabGroups = browser.tabGroups as unknown as TabGroupsWithMove | undefined
 
     if (!tabGroups?.move) {
@@ -73,12 +73,12 @@ class TabSortService {
     }
 
     try {
-      const currentWindow = await browser.windows.getCurrent()
-      if (!currentWindow.id) {
+      const windowId = inWindowId ?? (await browser.windows.getCurrent()).id
+      if (!windowId) {
         return
       }
 
-      const queriedGroups = await tabGroups.query({ windowId: currentWindow.id })
+      const queriedGroups = await tabGroups.query({ windowId })
 
       if (queriedGroups.length === 0) {
         return
@@ -89,7 +89,7 @@ class TabSortService {
       // first tab of each group in tab-index order, so groups with the same
       // title keep their current order. Falls back to queried order if no
       // tabs resolve groups (e.g., in tests).
-      const tabsByIndex = await tabsInStripOrder(currentWindow.id)
+      const tabsByIndex = await tabsInStripOrder(windowId)
       const groupById = new Map(queriedGroups.map(g => [g.id, g]))
       const visualGroupIds: number[] = []
       const seenGroupIds = new Set<number>()
@@ -153,7 +153,7 @@ class TabSortService {
       // is always a move to the left. The strip is read again before each
       // move, since the renames above and other tab events shift tab indices.
       for (let step = 0; step < sorted.length; step++) {
-        const strip = await tabsInStripOrder(currentWindow.id)
+        const strip = await tabsInStripOrder(windowId)
         const { placed, nextIndex } = countGroupsInPlace(strip, sorted)
         if (placed === sorted.length) break
         await withTabEditRetry(() => tabGroups.move(sorted[placed].id, { index: nextIndex }))
@@ -165,17 +165,15 @@ class TabSortService {
   }
 
   /**
-   * Removes all index prefixes from group titles in the current window.
+   * Removes all index prefixes from group titles, in every window. A number
+   * left behind would keep new tabs from finding their group.
    * Called when the indexing feature is disabled.
    */
   async stripAllIndexPrefixes(): Promise<void> {
     try {
       if (!browser.tabGroups) return
 
-      const currentWindow = await browser.windows.getCurrent()
-      if (!currentWindow.id) return
-
-      const groups = await browser.tabGroups.query({ windowId: currentWindow.id })
+      const groups = await browser.tabGroups.query({})
 
       for (const group of groups) {
         const strippedTitle = stripIndexPrefix(group.title || "")
@@ -192,9 +190,9 @@ class TabSortService {
    * Applies sorting if the setting is enabled.
    * Called after grouping operations complete.
    */
-  async applySorting(): Promise<void> {
+  async applySorting(inWindowId?: number): Promise<void> {
     if (tabGroupState.sortGroupsAlphabetically) {
-      await this.sortGroups()
+      await this.sortGroups(inWindowId)
     }
   }
 }
