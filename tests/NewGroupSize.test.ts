@@ -321,3 +321,67 @@ describe("Blank tabs", () => {
     }
   })
 })
+
+describe("Tabs that are handled at the same time", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const handleAll = (count: number) => () =>
+    Promise.all(Array.from({ length: count }, (_, i) => tabGroupService.handleTabUpdate(i + 1)))
+
+  it("should share one group when they belong together", async () => {
+    setup(1)
+
+    expect(
+      await groupsAfter(
+        [["https://site.com/1"], ["https://other.com/"], ["https://site.com/2"]],
+        handleAll(3)
+      )
+    ).toEqual({ Site: [1, 3], Other: [2] })
+  })
+
+  it("should share one System group when some are still blank", async () => {
+    setup(1)
+
+    expect(
+      await groupsAfter([[""], ["chrome://settings/"]], () =>
+        Promise.all([tabGroupService.groupAllTabs(), tabGroupService.handleTabUpdate(2)])
+      )
+    ).toEqual({ System: [1, 2] })
+  })
+
+  it("should share one catch-all group with tabs of a group that got too small", async () => {
+    setup(2, [rule("Rest", "*", { minimumTabs: 1 })])
+
+    expect(
+      await groupsAfter([["https://site.com/", "Site"], ["https://other.com/"]], () =>
+        Promise.all([tabGroupService.checkGroupThreshold(100), tabGroupService.handleTabUpdate(2)])
+      )
+    ).toEqual({ Site: [], Rest: [1, 2] })
+  })
+
+  it("should still be grouped after another one fails", async () => {
+    setup(1)
+
+    expect(
+      await groupsAfter([[""], ["https://other.com/"]], async () => {
+        mockBrowser.tabs.group.mockRejectedValueOnce(new Error("No tab with id: 1."))
+        await tabGroupService.groupAllTabs()
+        await tabGroupService.handleTabUpdate(2)
+      })
+    ).toEqual({ Other: [2] })
+  })
+
+  it("should be left alone when grouping is turned off before their turn", async () => {
+    setup(1)
+
+    expect(
+      await groupsAfter([["https://site.com/"], ["https://other.com/"]], async () => {
+        const handled = handleAll(2)()
+        tabGroupState.autoGroupingEnabled = false
+        await handled
+      })
+    ).toEqual({})
+  })
+})

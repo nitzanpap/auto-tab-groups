@@ -17,8 +17,14 @@ for those.
   window you used last when it started a new group. A link opened from another
   app could end up in a Firefox web app's window. New groups now stay in the
   window their tab is in, and so do groups made from an AI suggestion.
+- Opening several pages of one site at once, such as a folder of bookmarks, could
+  make several groups with the same name. They now share one.
 - Turning off group numbers now removes them in every window. Before, they stayed
   in the other windows, where a site could then get a second group.
+- With a minimum group size, a group could be taken apart while it was still
+  getting its tabs, if another tab closed at that moment.
+- "Group Tabs" could put a tab that was still opening in the System group, even if
+  its address arrived just then. It now goes to the group for its address.
 - With a minimum group size, a group could form with fewer tabs than the minimum,
   be taken apart when another tab closed, and then form again. Tabs that stay in
   another group, such as one you made yourself or a rule's, counted toward the

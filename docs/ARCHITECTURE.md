@@ -80,6 +80,14 @@ browser.tabGroups.query({
 - **Performance**: No complex state rebuilding, direct browser queries only when needed
 - **Maintainability**: Stateless operations, clear linear logic flow
 
+## One Tab at a Time
+
+Looking for a group and then making it takes several browser calls. When tabs are
+handled together, each can find that the group doesn't exist yet and make its own.
+So `TabGroupService.inTurn()` files tabs one after another. Anything that can make
+a group from a tab event has to go through it, and work done in a turn must never
+wait for another turn: it would wait for itself, and all grouping would stop.
+
 ## Retry Mechanism: Exponential Backoff
 
 Chrome's tab groups API can throw transient errors during tab transitions:

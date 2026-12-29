@@ -98,6 +98,26 @@ test.describe("Tab Grouping by Domain", () => {
     await tab3.close()
   })
 
+  test("pages of one site opened all at once share one group", async () => {
+    await enableAutoGroup(popupPage)
+
+    const count = 6
+    await popupPage.evaluate(async total => {
+      const urls = Array.from({ length: total }, (_, i) => `https://example.com/${i}`)
+      await Promise.all(urls.map(url => chrome.tabs.create({ url, active: false })))
+    }, count)
+
+    const pagesPerGroup = async () => {
+      const tabs = (await getTabs(popupPage)).filter(tab => tab.url.includes("example.com"))
+      const groups = await getTabGroups(popupPage)
+      return [...new Set(tabs.map(tab => tab.groupId))].map(id => [
+        groups.find(group => group.id === id)?.title,
+        tabs.filter(tab => tab.groupId === id).length
+      ])
+    }
+    await expect.poll(pagesPerGroup).toEqual([["Example", count]])
+  })
+
   test("separates tabs from different domains into different groups", async () => {
     await enableAutoGroup(popupPage)
 

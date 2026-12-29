@@ -36,12 +36,34 @@ const REFILE_WINDOW_MS = 60_000
 
 class TabGroupServiceSimplified {
   private recentlyCreatedTabIds = new Set<number>()
-  private processingTabs = new Set<number>()
-  private missedUpdates = new Set<number>()
+  private processingTabs = new Map<number, Promise<boolean>>()
+  /** Tabs to go over again, and whether the user asked for that */
+  private missedUpdates = new Map<number, boolean>()
   // ponytail: entries for closed tabs linger until the service worker restarts; tiny
   private refileTimes = new Map<number, number[]>()
   private bulkOperationInProgress = false
+  private windowsToSortAfterBulk = new Set<number>()
   private groupingUnviewedTabs = false
+  private lastTurn: Promise<unknown> = Promise.resolve()
+  private nextThresholdCheck: Promise<void> | null = null
+
+  /**
+   * Files tabs one at a time. Handled together, several could each find that
+   * their group doesn't exist yet, and each make one. A tab can change while it
+   * waits, so look at it in the turn, not before.
+   *
+   * Work done in a turn must not wait for another turn: that would be waiting
+   * for itself, and all grouping would stop.
+   *
+   * ponytail: one line for all windows and groups. A browser call that never
+   * answers holds up the rest until the background worker restarts; give turns
+   * a time limit if that turns out to happen.
+   */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.lastTurn.then(work)
+    this.lastTurn = turn.catch(() => {})
+    return turn
+  }
 
   markAsNewTab(tabId: number): void {
     this.recentlyCreatedTabIds.add(tabId)
@@ -98,39 +120,62 @@ class TabGroupServiceSimplified {
    * Handles a tab update - moves tab to correct group based on its current URL
    */
   async handleTabUpdate(tabId: number, forceGrouping = false): Promise<boolean> {
-    if (!forceGrouping && !tabGroupState.autoGroupingEnabled) {
-      return false
-    }
-
-    // Never process the same tab twice at once: that can create duplicate
-    // groups. The update may carry a new address though, such as the real one
-    // of a tab that opened blank, so go over the tab again afterwards.
-    if (this.processingTabs.has(tabId)) {
+    // Never process the same tab twice at once. The update may carry a new
+    // address though, such as the real one of a tab that opened blank, so go
+    // over the tab again afterwards.
+    const running = this.processingTabs.get(tabId)
+    if (running) {
       console.log(`[TabGroupService] Tab ${tabId} already being processed, will check it again`)
-      this.missedUpdates.add(tabId)
-      return false
+      this.missedUpdates.set(tabId, forceGrouping || this.missedUpdates.get(tabId) === true)
+      return await running
     }
 
-    let result = false
-    this.processingTabs.add(tabId)
+    const processing = this.processTab(tabId, forceGrouping)
+    this.processingTabs.set(tabId, processing)
+    return await processing
+  }
+
+  /** Files a tab, and again for as long as updates came in meanwhile */
+  private async processTab(tabId: number, forceGrouping: boolean): Promise<boolean> {
     try {
-      result = await this._doHandleTabUpdate(tabId, forceGrouping)
-      if (result && !this.bulkOperationInProgress) {
-        // Its group may be in another window than the one in use
-        const tab = await browser.tabs.get(tabId).catch(() => null)
-        await tabSortService.applySorting(tab?.windowId)
+      let result = false
+      let force: boolean | undefined = forceGrouping
+
+      while (force !== undefined) {
+        const isForced: boolean = force
+        const moved = await this.inTurn(() => this._doHandleTabUpdate(tabId, isForced))
+        if (moved) {
+          // Its group may be in another window than the one in use
+          const tab = await browser.tabs.get(tabId).catch(() => null)
+          if (!this.bulkOperationInProgress) await tabSortService.applySorting(tab?.windowId)
+          else if (tab) this.windowsToSortAfterBulk.add(tab.windowId)
+        }
+        result = moved || result
+
+        force = this.missedUpdates.get(tabId)
+        this.missedUpdates.delete(tabId)
       }
+
+      return result
     } finally {
+      // Right after the last look at missedUpdates, so no update falls in between
       this.processingTabs.delete(tabId)
     }
+  }
 
-    if (this.missedUpdates.delete(tabId)) {
-      return (await this.handleTabUpdate(tabId)) || result
-    }
-    return result
+  /** Sorts the window in use, and any others where tabs were filed meanwhile */
+  private async finishBulkOperation(): Promise<void> {
+    this.bulkOperationInProgress = false
+    const windowIds = [...this.windowsToSortAfterBulk]
+    this.windowsToSortAfterBulk.clear()
+
+    await tabSortService.applySorting()
+    for (const windowId of windowIds) await tabSortService.applySorting(windowId)
   }
 
   private async _doHandleTabUpdate(tabId: number, forceGrouping: boolean): Promise<boolean> {
+    if (!forceGrouping && !tabGroupState.autoGroupingEnabled) return false
+
     try {
       console.log(`[TabGroupService] Processing tab ${tabId}`)
 
@@ -448,8 +493,7 @@ class TabGroupServiceSimplified {
       console.log(`[TabGroupService] Consolidated ${movedGroups} group(s), ${movedTabs} tab(s)`)
       return { movedTabs, movedGroups }
     } finally {
-      this.bulkOperationInProgress = false
-      await tabSortService.applySorting()
+      await this.finishBulkOperation()
     }
   }
 
@@ -860,18 +904,17 @@ class TabGroupServiceSimplified {
       if (!existingGroup) return
 
       const tabs = await this.findTabsForNewGroup(expectedTitle, windowId, customRule)
-      const tabsToGroup = tabs.flatMap(tab => tab.id ?? [])
-
-      if (tabsToGroup.length > 0) {
-        await withTabEditRetry(() =>
-          browser.tabs.group({
-            tabIds: tabsToGroup as [number, ...number[]],
-            groupId: existingGroup.id
-          })
-        )
-        console.log(
-          `[TabGroupService] Added ${tabsToGroup.length} tabs to group "${expectedTitle}"`
-        )
+      // One by one: adding several just-opened tabs at once crashes Chrome 143
+      for (const { id } of tabs) {
+        if (id === undefined) continue
+        try {
+          await withTabEditRetry(() =>
+            browser.tabs.group({ tabIds: [id], groupId: existingGroup.id })
+          )
+        } catch (error) {
+          // Closed meanwhile, for example. The others still belong in the group.
+          console.warn(`[TabGroupService] Could not add tab ${id} to "${expectedTitle}":`, error)
+        }
       }
     } catch (error) {
       console.error(`[TabGroupService] Error grouping matching tabs:`, error)
@@ -924,12 +967,23 @@ class TabGroupServiceSimplified {
    * Files a tab that has no address yet under System. It doesn't go through
    * handleTabUpdate, so check here for the tabs that one leaves alone.
    */
-  private async groupBlankTab(tabId: number, tab: Browser.tabs.Tab): Promise<void> {
-    if (!tabGroupState.groupNewTabs || !tabGroupState.systemGroupEnabled) return
-    if (tab.pinned || (await this.isInProtectedGroup(tab))) return
-    if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) return
+  private async groupBlankTab(tabId: number, forceGrouping: boolean): Promise<void> {
+    const address = await this.inTurn(async () => {
+      const tab = await browser.tabs.get(tabId).catch(() => null)
+      if (!tab || tab.url) return tab?.url
 
-    await this.moveTabToTargetGroup(tabId, tab, "System", null, "grey")
+      if (!tabGroupState.groupNewTabs || !tabGroupState.systemGroupEnabled) return
+      if (tab.pinned || (await this.isInProtectedGroup(tab))) return
+      if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) return
+
+      await this.moveTabToTargetGroup(tabId, tab, "System", null, "grey")
+    })
+
+    if (!address) return
+    const isAllowed = tabGroupState.groupNewTabs && tabGroupState.systemGroupEnabled
+    if (isAllowed || extractDomain(address, false) !== "system") {
+      await this.handleTabUpdate(tabId, forceGrouping)
+    }
   }
 
   /**
@@ -955,7 +1009,7 @@ class TabGroupServiceSimplified {
 
           // Handle tabs with empty/undefined URLs as potential new tabs
           if (!tab.url || tab.url === "") {
-            await this.groupBlankTab(tab.id, tab)
+            await this.groupBlankTab(tab.id, false)
             continue
           }
 
@@ -965,13 +1019,12 @@ class TabGroupServiceSimplified {
       }
 
       console.log(`[TabGroupService] Bulk grouping completed`)
-      await tabSortService.applySorting()
       return true
     } catch (error) {
       console.error(`[TabGroupService] Error during bulk grouping:`, error)
       return false
     } finally {
-      this.bulkOperationInProgress = false
+      await this.finishBulkOperation()
     }
   }
 
@@ -995,7 +1048,7 @@ class TabGroupServiceSimplified {
 
           // Handle tabs with empty/undefined URLs as potential new tabs
           if (!tab.url || tab.url === "") {
-            await this.groupBlankTab(tab.id, tab)
+            await this.groupBlankTab(tab.id, true)
             continue
           }
 
@@ -1015,14 +1068,13 @@ class TabGroupServiceSimplified {
       }
 
       console.log(`[TabGroupService] Manual bulk grouping completed`)
-      await tabSortService.applySorting()
       return true
     } catch (error) {
       console.error(`[TabGroupService] Error during manual bulk grouping:`, error)
       return false
     } finally {
-      this.bulkOperationInProgress = false
       this.groupingUnviewedTabs = false
+      await this.finishBulkOperation()
     }
   }
 
@@ -1097,9 +1149,14 @@ class TabGroupServiceSimplified {
   }
 
   /**
-   * Check if group should be ungrouped based on threshold
+   * Check if group should be ungrouped based on threshold. In turn, or a group
+   * still being filled would look too small.
    */
   async checkGroupThreshold(groupId: number): Promise<boolean> {
+    return await this.inTurn(() => this.disbandIfTooSmall(groupId))
+  }
+
+  private async disbandIfTooSmall(groupId: number): Promise<boolean> {
     try {
       if (!browser.tabGroups) return false
 
@@ -1146,9 +1203,18 @@ class TabGroupServiceSimplified {
   }
 
   /**
-   * Check all groups against threshold and disband those below minimum
+   * Check all groups against threshold and disband those below minimum. Runs on
+   * every closed tab, so closing many shares the check that is still to start.
    */
   async checkAllGroupsThreshold(): Promise<void> {
+    this.nextThresholdCheck ??= this.inTurn(async () => {
+      this.nextThresholdCheck = null
+      await this.disbandGroupsTooSmall()
+    })
+    await this.nextThresholdCheck
+  }
+
+  private async disbandGroupsTooSmall(): Promise<void> {
     try {
       if (!browser.tabGroups) return
 
@@ -1156,7 +1222,7 @@ class TabGroupServiceSimplified {
       console.log(`[TabGroupService] Checking ${groups.length} groups against threshold`)
 
       for (const group of groups) {
-        await this.checkGroupThreshold(group.id)
+        await this.disbandIfTooSmall(group.id)
       }
     } catch (error) {
       console.error(`[TabGroupService] Error checking all groups threshold:`, error)
