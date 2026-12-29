@@ -11,6 +11,8 @@ for those.
 
 ## [Unreleased]
 
+## [3.16.3]
+
 ### Fixed
 
 - With several windows open, a page that loaded in one of them could jump to the
@@ -354,7 +356,8 @@ for those.
 - Tab groups for internationalized domains showed punycode — `Xn--mnchen-3ya`
   instead of `München` ([#75], closes [#74]).
 
-[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.2...HEAD
+[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.3...HEAD
+[3.16.3]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.3
 [3.16.2]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.2
 [3.16.1]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.1
 [3.16.0]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.0

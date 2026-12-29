@@ -5,6 +5,10 @@
  * through the extension popup and background service worker.
  */
 
+import { execFileSync } from "node:child_process"
+import { once } from "node:events"
+import { createServer } from "node:https"
+import type { AddressInfo } from "node:net"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { BrowserContext, Page } from "@playwright/test"
@@ -53,40 +57,55 @@ export interface TabInfo {
 }
 
 /**
- * Serves every http(s) request from memory instead of the network.
+ * Serves every page from this machine instead of the network.
  *
  * Grouping is keyed on the hostname, so the tests need several distinct
- * domains — but nothing about them needs to be real. Fulfilling the requests
- * locally keeps the hostnames while removing DNS, TLS and third-party uptime
- * (httpbin.org in particular) from a suite whose assertions are timing
- * sensitive. Extension pages are left alone; only http/https is intercepted.
+ * domains — but nothing about them needs to be real. Answering locally keeps
+ * the hostnames while removing DNS, TLS and third-party uptime (httpbin.org in
+ * particular) from a suite whose assertions are timing sensitive.
+ *
+ * It is a real server, because Playwright's `context.route` misses pages that
+ * the browser opens itself, through `chrome.tabs.create` for example: they start
+ * loading before Playwright is attached to them. The certificate is made on the
+ * spot, so there is no key to keep in the repository.
  */
-export async function serveFixtures(context: BrowserContext): Promise<void> {
-  await context.route(
-    url => url.protocol === "http:" || url.protocol === "https:",
-    async route => {
-      const url = new URL(route.request().url())
-      await route.fulfill({
-        status: 200,
-        contentType: "text/html; charset=utf-8",
-        body: `<!doctype html><html><head><title>${url.hostname}${url.pathname}</title></head><body><h1>${url.hostname}</h1></body></html>`
-      })
-    }
+async function startPageServer(): Promise<number> {
+  const pem = execFileSync(
+    "openssl",
+    "req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -keyout - -out -".split(" "),
+    { stdio: ["ignore", "pipe", "ignore"] }
   )
+  const server = createServer({ key: pem, cert: pem }, (request, response) => {
+    const { hostname, pathname } = new URL(`https://${request.headers.host}${request.url}`)
+    response.setHeader("content-type", "text/html; charset=utf-8")
+    response.end(
+      `<!doctype html><html><head><title>${hostname}${pathname}</title></head><body><h1>${hostname}</h1></body></html>`
+    )
+  })
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  server.unref()
+  return (server.address() as AddressInfo).port
 }
 
+let pageServer: Promise<number> | undefined
+
 /**
- * Launches a browser with the built extension loaded and fixtures served.
- * Every spec file used to repeat this block; keeping it in one place means
- * changes like the fixture routing apply everywhere at once.
+ * Launches a browser with the built extension loaded and every page served from
+ * this machine. Every spec file used to repeat this block; keeping it in one
+ * place means changes like the page server apply everywhere at once.
  */
 export async function launchExtensionContext(): Promise<BrowserContext> {
-  const context = await chromium.launchPersistentContext("", {
+  pageServer ??= startPageServer()
+  return await chromium.launchPersistentContext("", {
     headless: false,
-    args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`]
+    args: [
+      `--disable-extensions-except=${EXTENSION_PATH}`,
+      `--load-extension=${EXTENSION_PATH}`,
+      `--host-resolver-rules=MAP * 127.0.0.1:${await pageServer}`,
+      "--ignore-certificate-errors"
+    ]
   })
-  await serveFixtures(context)
-  return context
 }
 
 /**
