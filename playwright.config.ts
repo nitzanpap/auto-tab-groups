@@ -10,7 +10,7 @@ export default defineConfig({
   workers: 1, // Run one test at a time for extension testing
   reporter: [["html"], ["list"]],
   use: {
-    headless: false, // Extension testing requires headed mode
+    headless: true, // Add --headed to a run to watch it
     viewport: { width: 1280, height: 720 },
     actionTimeout: 10000,
     trace: "on-first-retry",

@@ -42,6 +42,18 @@ export interface MatchOptions {
 export const TITLE_PATTERN_PREFIX = "title:"
 
 /**
+ * A regex between slashes, and any flags after it, such as the "i" in "/abc/i".
+ * No flag comes twice, unlike the "s" in a path such as "/settings/sms".
+ */
+const REGEX_PATTERN = /^\/(.*)\/(?![a-z]*([a-z])[a-z]*\2)([dgimsuvy]*)$/
+
+/**
+ * Flags that change nothing here: matching always ignores case, and looks for one
+ * match in an address, which has no line breaks
+ */
+const HARMLESS_REGEX_FLAGS = /[gims]/g
+
+/**
  * Most wildcards and variables one extraction pattern may contain. Real patterns
  * use two or three ("*.reddit.com/r/{subreddit}/comments/*" is three).
  */
@@ -135,9 +147,9 @@ class UrlPatternMatcher {
       return PATTERN_TYPES.TITLE
     }
 
-    // Check for regex patterns (starts and ends with /). Before variables, which
-    // the braces in a regex are not: "\d{4}" is a repeat count
-    if (pattern.startsWith("/") && pattern.endsWith("/")) {
+    // Check for regex patterns (between slashes). Before variables, which the
+    // braces in a regex are not: "\d{4}" is a repeat count
+    if (REGEX_PATTERN.test(pattern)) {
       return PATTERN_TYPES.REGEX
     }
 
@@ -733,7 +745,7 @@ class UrlPatternMatcher {
 
     try {
       const targets = this.matchTargets(urlObj, urlObj.hostname + urlObj.pathname)
-      return this.matchFirst(targets, pattern.slice(1, -1))
+      return this.matchFirst(targets, pattern.replace(REGEX_PATTERN, "$1"))
     } catch (error) {
       this.tooMuchWork.set(pattern, urlObj.href)
       if (urlObj.href.length <= SHORT_URL_LENGTH) {
@@ -864,7 +876,7 @@ class UrlPatternMatcher {
     if (!fullDomainPattern) {
       return {
         isValid: false,
-        error: "Domain pattern cannot be empty",
+        error: 'Start with a domain, or end a regex with "/"',
         type: PATTERN_TYPES.SIMPLE_WILDCARD
       }
     }
@@ -993,15 +1005,16 @@ class UrlPatternMatcher {
    * Validates a regex pattern
    */
   validateRegexPattern(pattern: string): PatternValidationResultWithType {
-    if (!pattern.startsWith("/") || !pattern.endsWith("/")) {
+    const [, regexStr = "", , flags = ""] = REGEX_PATTERN.exec(pattern) ?? []
+    const unsupported = flags.replace(HARMLESS_REGEX_FLAGS, "")
+    if (unsupported) {
       return {
         isValid: false,
-        error: "Regex pattern must start and end with /",
+        error: `Regex flag "${unsupported}" isn't supported. Remove it from the end of the pattern`,
         type: PATTERN_TYPES.REGEX
       }
     }
 
-    const regexStr = pattern.slice(1, -1)
     if (regexStr.length === 0) {
       return {
         isValid: false,

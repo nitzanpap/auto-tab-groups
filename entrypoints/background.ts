@@ -32,33 +32,37 @@ import { detectConflicts } from "../utils/RuleConflictDetector"
 import { cachedAiSuggestions, loadAllStorage, saveAllStorage } from "../utils/storage"
 
 export default defineBackground(() => {
-  // State initialization flag to ensure it only happens once per service worker instance
-  let stateInitialized = false
+  // Set once loading begins, so that it happens once per service worker instance
+  let stateLoaded: Promise<void> | null = null
 
   /**
-   * Ensures state is loaded from storage (SSOT) before any operations
+   * Ensures state is loaded from storage (SSOT) before any operations.
+   *
+   * Everything that arrives meanwhile waits for the same load. One of its own could
+   * finish later, with the old value of a setting that was changed by then.
    */
-  async function ensureStateLoaded(): Promise<void> {
-    if (!stateInitialized) {
-      try {
-        console.log("Service worker starting - loading state from storage...")
-        await seedProtectedGroupsOnFirstRun()
-        const storageData = await loadAllStorage()
-        tabGroupState.updateFromStorage(storageData)
-        aiService.updateFromStorage(storageData)
-        await initI18n(tabGroupState.userLocale)
-        stateInitialized = true
-        console.log("State loaded successfully from storage")
-        console.log("Auto-grouping enabled:", tabGroupState.autoGroupingEnabled)
-        console.log("Custom rules count:", tabGroupState.customRules.size)
+  function ensureStateLoaded(): Promise<void> {
+    stateLoaded ??= loadState().catch(error => {
+      stateLoaded = null
+      console.error("Error loading state from storage:", error)
+      throw error
+    })
+    return stateLoaded
+  }
 
-        // Restore saved colors for existing groups
-        await tabGroupService.restoreSavedColors()
-      } catch (error) {
-        console.error("Error loading state from storage:", error)
-        throw error
-      }
-    }
+  async function loadState(): Promise<void> {
+    console.log("Service worker starting - loading state from storage...")
+    await seedProtectedGroupsOnFirstRun()
+    const storageData = await loadAllStorage()
+    tabGroupState.updateFromStorage(storageData)
+    aiService.updateFromStorage(storageData)
+    await initI18n(tabGroupState.userLocale)
+    console.log("State loaded successfully from storage")
+    console.log("Auto-grouping enabled:", tabGroupState.autoGroupingEnabled)
+    console.log("Custom rules count:", tabGroupState.customRules.size)
+
+    // Restore saved colors for existing groups
+    await tabGroupService.restoreSavedColors()
   }
 
   /**

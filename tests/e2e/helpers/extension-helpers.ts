@@ -12,7 +12,7 @@ import type { AddressInfo } from "node:net"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { BrowserContext, Page } from "@playwright/test"
-import { chromium, expect } from "@playwright/test"
+import { chromium, expect, test } from "@playwright/test"
 
 const EXTENSION_PATH = join(dirname(fileURLToPath(import.meta.url)), "../../../.output/chrome-mv3")
 
@@ -98,7 +98,9 @@ let pageServer: Promise<number> | undefined
 export async function launchExtensionContext(): Promise<BrowserContext> {
   pageServer ??= startPageServer()
   return await chromium.launchPersistentContext("", {
-    headless: false,
+    // The full browser: the default for headless runs can't load extensions
+    channel: "chromium",
+    headless: test.info().project.use.headless,
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,
       `--load-extension=${EXTENSION_PATH}`,
