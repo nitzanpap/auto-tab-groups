@@ -13,6 +13,8 @@ for those.
 
 ### Fixed
 
+- A setting changed just after the browser started, or after the extension had
+  been idle, could turn itself back to its old value.
 - A regex with flags after it, such as `/abc/i`, was refused with an error about
   domains. The flags `g`, `i`, `m` and `s` now work, and the message for any other
   flag says what is wrong.
