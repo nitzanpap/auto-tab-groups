@@ -164,6 +164,54 @@ describe("UrlPatternMatcher", () => {
     })
   })
 
+  // Matching ignores case anyway, and an address is one line that is matched once
+  describe("regex flags", () => {
+    it.each(["i", "g", "gi", "gims"])("should accept /…/%s and match as without it", flags => {
+      const pattern = `/Example\\.com\\/(\\w{4}-\\d+)/${flags}`
+
+      expect(urlPatternMatcher.validatePattern(pattern)).toEqual({
+        isValid: true,
+        error: null,
+        type: PATTERN_TYPES.REGEX
+      })
+      expect(urlPatternMatcher.validatePattern(`!${pattern}`).isValid).toBe(true)
+      expect(urlPatternMatcher.normalizePattern(` ${pattern} `)).toBe(pattern)
+      expect(urlPatternMatcher.match("https://example.com/page-12", pattern).groupName).toBe(
+        "page-12"
+      )
+      expect(urlPatternMatcher.match("https://other.com/page-12", pattern).matched).toBe(false)
+    })
+
+    it.each(["u", "y", "iv", "d"])("should say that /…/%s has a flag it can't use", flags => {
+      const result = urlPatternMatcher.validatePattern(`/abc/${flags}`)
+
+      expect(result.isValid).toBe(false)
+      expect(result.error).toBe(
+        `Regex flag "${flags.replace("i", "")}" isn't supported. Remove it from the end of the pattern`
+      )
+    })
+
+    it("should keep a slash with letters after it inside a regex", () => {
+      const pattern = "/example\\.com\\/i/"
+
+      expect(urlPatternMatcher.match("https://example.com/i", pattern).matched).toBe(true)
+      expect(urlPatternMatcher.match("https://example.com/", pattern).matched).toBe(false)
+    })
+
+    it.each([
+      "/abc",
+      "/abc/x",
+      "/abc/ii",
+      "/settings/sms",
+      "/browse/abc"
+    ])("should say what is missing when %s is neither a regex nor an address", pattern => {
+      expect(urlPatternMatcher.validatePattern(pattern)).toMatchObject({
+        isValid: false,
+        error: 'Start with a domain, or end a regex with "/"'
+      })
+    })
+  })
+
   describe("validatePattern", () => {
     it("should validate simple domain pattern", () => {
       const result = urlPatternMatcher.validatePattern("example.com")

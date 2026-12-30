@@ -11,6 +11,12 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- A regex with flags after it, such as `/abc/i`, was refused with an error about
+  domains. The flags `g`, `i`, `m` and `s` now work, and the message for any other
+  flag says what is wrong.
+
 ## [3.16.3]
 
 ### Fixed

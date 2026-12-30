@@ -186,6 +186,9 @@ domain.cz/?ticket=VZ01              -> only that ticket
 /domain\.cz.*ticket=([A-Z]{2}\d+)/  -> only two letters and a number; {2} is a count
 ```
 
+A regex always ignores case, so `/abc/i` and `/abc/` do the same. The flags `g`,
+`m` and `s` are accepted too, and make no difference for an address.
+
 With `{variable}` or a regex capture, the captured value becomes the group
 title — so `?ticket=VZ01` and `?ticket=VZ02` land in separate groups.
 
