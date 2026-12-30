@@ -486,6 +486,120 @@ describe("TabSortService", () => {
     })
   })
 
+  describe("when groups change during a sort", () => {
+    /** Runs this while the browser is still busy with the first group moved */
+    function duringFirstMove(action: () => void) {
+      mockBrowser.tabGroups.move.mockImplementationOnce(async (groupId, properties) => {
+        action()
+        await new Promise(resolve => setTimeout(resolve, 80))
+        await fakeGroupMove(groupId, properties)
+      })
+    }
+
+    /** Groups in the current window whose titles can be changed */
+    function setLiveGroups(...titles: string[]) {
+      const groups = titles.map((title, i) => ({ id: i + 1, title, windowId: 1 }))
+      mockBrowser.tabGroups.query.mockImplementation(async () => groups.map(g => ({ ...g })))
+      mockBrowser.tabGroups.update.mockImplementation(async (id, { title }) => {
+        groups[id - 1].title = title
+      })
+      return groups
+    }
+
+    it("should put a new group in its place, not undo that with the old order", async () => {
+      tabGroupState.indexGroupTitles = true
+      const groups = setLiveGroups("Kiwi", "Zeta", "System", "Alpha")
+      setStrip(1, 2, 3, 4)
+
+      let second: Promise<void> | undefined
+      duringFirstMove(() => {
+        groups.push({ id: 5, title: "Omega", windowId: 1 })
+        strip = [...strip, { id: 200, groupId: 5, pinned: false }]
+        second = tabSortService.sortGroups()
+      })
+      await tabSortService.sortGroups()
+      await second
+
+      expect(currentStrip()).toEqual([4, 1, 5, 3, 2])
+      expect(groups.map(g => g.title)).toEqual([
+        "2. Kiwi",
+        "5. Zeta",
+        "4. System",
+        "1. Alpha",
+        "3. Omega"
+      ])
+    })
+
+    it("should leave no numbers behind when they are turned off", async () => {
+      tabGroupState.indexGroupTitles = true
+      const groups = setLiveGroups("B", "A", "C")
+      setStrip(1, 2, 3)
+
+      let stripping: Promise<void> | undefined
+      const rename = mockBrowser.tabGroups.update.getMockImplementation()
+      mockBrowser.tabGroups.update.mockImplementationOnce(async (...args) => {
+        tabGroupState.indexGroupTitles = false
+        stripping = tabSortService.stripAllIndexPrefixes()
+        await new Promise(resolve => setTimeout(resolve, 20))
+        await rename?.(...args)
+      })
+      await tabSortService.sortGroups()
+      await stripping
+
+      expect(groups.map(g => g.title)).toEqual(["B", "A", "C"])
+    })
+
+    it("should sort the window in use when asked, not a later one", async () => {
+      const sortedWindows: number[] = []
+      mockBrowser.tabGroups.query.mockImplementation(async ({ windowId }) => {
+        sortedWindows.push(windowId)
+        return []
+      })
+
+      const sorts = [tabSortService.sortGroups(3), tabSortService.sortGroups()]
+      mockBrowser.windows.getCurrent.mockResolvedValue({ id: 2 })
+      sorts.push(tabSortService.sortGroups())
+      await Promise.all(sorts)
+
+      expect(sortedWindows.sort()).toEqual([1, 2, 3])
+    })
+
+    it("should number groups again when numbers are turned off and back on", async () => {
+      tabGroupState.indexGroupTitles = true
+      const groups = setLiveGroups("B", "A")
+      setStrip(1, 2)
+
+      const changes: Promise<void>[] = []
+      duringFirstMove(() => {
+        changes.push(tabSortService.sortGroups())
+        setTimeout(() => {
+          tabGroupState.indexGroupTitles = false
+          changes.push(tabSortService.stripAllIndexPrefixes())
+          tabGroupState.indexGroupTitles = true
+          changes.push(tabSortService.sortGroups())
+        }, 20)
+      })
+      await tabSortService.sortGroups()
+      await Promise.all(changes)
+
+      expect(groups.map(g => g.title)).toEqual(["2. B", "1. A"])
+    })
+
+    it("should sort once for all the changes that came in meanwhile", async () => {
+      setLiveGroups("B", "A")
+      setStrip(1, 2)
+
+      const sorts: Promise<void>[] = []
+      duringFirstMove(() => {
+        for (let i = 0; i < 20; i++) sorts.push(tabSortService.sortGroups())
+      })
+      await tabSortService.sortGroups()
+      await Promise.all(sorts)
+
+      expect(mockBrowser.tabGroups.query).toHaveBeenCalledTimes(2)
+    })
+  })
+
   describe("applySorting", () => {
     it("should call sortGroups when sortGroupsAlphabetically is enabled", async () => {
       tabGroupState.sortGroupsAlphabetically = true

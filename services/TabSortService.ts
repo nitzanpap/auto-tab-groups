@@ -55,16 +55,58 @@ function countGroupsInPlace(
 }
 
 class TabSortService {
+  /** Settles once the changes to the order and numbers asked for so far are made */
+  private lastTurn: Promise<void> = Promise.resolve()
+
+  /** Sorts that haven't begun yet, by window: more requests can share them */
+  private waitingSorts = new Map<number, Promise<void>>()
+
   /**
-   * Sorts tab groups alphabetically by title (A-Z or Z-A) in a window, the
-   * current one unless given, and keeps them right after the pinned tabs, so
-   * ungrouped tabs end up after every group. When indexing is enabled, applies
-   * numbered prefixes to titles.
+   * One at a time: a sort works from the groups it found when it began, so one
+   * still running would undo the order of a later one that knows a newer group.
+   * The work must never wait for another turn.
+   */
+  private inTurn(work: () => Promise<void>): Promise<void> {
+    this.lastTurn = this.lastTurn.then(work, work)
+    return this.lastTurn
+  }
+
+  /** The window in use, or undefined if the browser can't say */
+  private async currentWindowId(): Promise<number | undefined> {
+    try {
+      return (await browser.windows.getCurrent()).id
+    } catch (error) {
+      console.error("[TabSortService] Error finding the current window:", error)
+      return undefined
+    }
+  }
+
+  /** Sorts a window's groups, the current window's unless given, see sortWindow */
+  async sortGroups(inWindowId?: number): Promise<void> {
+    // Right away: another window may be in use by the time the sort begins
+    const windowId = inWindowId ?? (await this.currentWindowId())
+    if (!windowId) return
+
+    const waiting = this.waitingSorts.get(windowId)
+    if (waiting) return await waiting
+
+    const sort = this.inTurn(() => {
+      this.waitingSorts.delete(windowId)
+      return this.sortWindow(windowId)
+    })
+    this.waitingSorts.set(windowId, sort)
+    await sort
+  }
+
+  /**
+   * Sorts tab groups alphabetically by title (A-Z or Z-A) in a window, and
+   * keeps them right after the pinned tabs, so ungrouped tabs end up after
+   * every group. When indexing is enabled, applies numbered prefixes to titles.
    *
    * Only groups are moved, never ungrouped tabs, and a group already in its
    * slot is not moved.
    */
-  async sortGroups(inWindowId?: number): Promise<void> {
+  private async sortWindow(windowId: number): Promise<void> {
     const tabGroups = browser.tabGroups as unknown as TabGroupsWithMove | undefined
 
     if (!tabGroups?.move) {
@@ -73,11 +115,6 @@ class TabSortService {
     }
 
     try {
-      const windowId = inWindowId ?? (await browser.windows.getCurrent()).id
-      if (!windowId) {
-        return
-      }
-
       const queriedGroups = await tabGroups.query({ windowId })
 
       if (queriedGroups.length === 0) {
@@ -169,7 +206,13 @@ class TabSortService {
    * left behind would keep new tabs from finding their group.
    * Called when the indexing feature is disabled.
    */
-  async stripAllIndexPrefixes(): Promise<void> {
+  stripAllIndexPrefixes(): Promise<void> {
+    // Numbers may be turned on again meanwhile, which takes a sort after this one
+    this.waitingSorts.clear()
+    return this.inTurn(() => this.stripPrefixes())
+  }
+
+  private async stripPrefixes(): Promise<void> {
     try {
       if (!browser.tabGroups) return
 
