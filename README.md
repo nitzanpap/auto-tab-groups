@@ -214,7 +214,7 @@ E2E tests require building the extension first:
 bun run test:e2e            # Builds Chrome extension, then runs Playwright
 ```
 
-**Note:** E2E tests run in headed mode (visible browser) since Chrome extension testing requires it.
+**Note:** No browser windows open while the E2E tests run. Add `--headed` to watch them.
 
 ### Test Coverage Goals
 

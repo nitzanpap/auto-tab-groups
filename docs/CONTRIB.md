@@ -55,9 +55,8 @@ Every push to `master` and every pull request runs `.github/workflows/ci.yml`:
 
 - **check** — `bun install --frozen-lockfile`, `bun run code:check`,
   `bun run test`, then a Chrome and a Firefox build
-- **e2e** — builds the Chrome extension and runs Playwright under `xvfb`,
-  since an extension cannot be loaded headlessly. The HTML report is uploaded
-  as an artifact when the job fails.
+- **e2e** — builds the Chrome extension and runs Playwright. The HTML report is
+  uploaded as an artifact when the job fails.
 
 ## Popup and Sidebar
 
@@ -224,10 +223,12 @@ bunx vitest run --watch      # Watch mode
 
 ### End-to-End Tests
 
-E2E tests use Playwright and require headed browser mode:
+E2E tests use Playwright. No browser windows open, so you can keep working while
+they run. Add `--headed` to watch them:
 
 ```bash
 bun run test:e2e
+bun run test:e2e --headed
 ```
 
 ## Code Quality
