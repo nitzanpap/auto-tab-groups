@@ -14,14 +14,14 @@ for those.
 ### Fixed
 
 - A setting changed just after the browser started, or after the extension had
-  been idle, could turn itself back to its old value.
+  been idle, could turn itself back to its old value ([#135]).
 - With sorting on, groups could end up in the wrong order when several sites were
-  opened in a row.
+  opened in a row ([#135]).
 - Turning off group numbers while groups were being sorted could leave some numbers
-  behind.
+  behind ([#135]).
 - A regex with flags after it, such as `/abc/i`, was refused with an error about
   domains. The flags `g`, `i`, `m` and `s` now work, and the message for any other
-  flag says what is wrong.
+  flag says what is wrong ([#135]).
 
 ## [3.16.3]
 
@@ -438,3 +438,4 @@ for those.
 [#129]: https://github.com/nitzanpap/auto-tab-groups/pull/129
 [#131]: https://github.com/nitzanpap/auto-tab-groups/pull/131
 [#133]: https://github.com/nitzanpap/auto-tab-groups/pull/133
+[#135]: https://github.com/nitzanpap/auto-tab-groups/pull/135
