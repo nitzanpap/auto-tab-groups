@@ -11,6 +11,8 @@ for those.
 
 ## [Unreleased]
 
+## [3.16.4]
+
 ### Fixed
 
 - A setting changed just after the browser started, or after the extension had
@@ -368,7 +370,8 @@ for those.
 - Tab groups for internationalized domains showed punycode — `Xn--mnchen-3ya`
   instead of `München` ([#75], closes [#74]).
 
-[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.3...HEAD
+[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.4...HEAD
+[3.16.4]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.4
 [3.16.3]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.3
 [3.16.2]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.2
 [3.16.1]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.1
