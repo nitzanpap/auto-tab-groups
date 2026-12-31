@@ -37,7 +37,9 @@ async function groupOf(url: string): Promise<string | null> {
     const [tab] = await chrome.tabs.query({ url: address })
     if (!tab) return "no such tab"
     if (tab.groupId === -1) return null
-    return (await chrome.tabGroups.get(tab.groupId)).title ?? ""
+    // The tab may leave its group in between, and an empty group is gone
+    const group = (await chrome.tabGroups.query({})).find(({ id }) => id === tab.groupId)
+    return group ? (group.title ?? "") : "no such group"
   }, url)
 }
 
