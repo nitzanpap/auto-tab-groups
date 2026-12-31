@@ -14,9 +14,9 @@ for those.
 ### Fixed
 
 - Firefox: switching to reader view moved a tab to "System", even if a rule matched
-  its site. It now stays in the group of its site or rule.
+  its site. It now stays in the group of its site or rule ([#140]).
 - Firefox: opening Firefox View made a "System" group that stayed until the browser
-  was closed. Firefox View is no longer grouped.
+  was closed. Firefox View is no longer grouped ([#140]).
 
 ## [3.16.5]
 
@@ -470,3 +470,4 @@ for those.
 [#135]: https://github.com/nitzanpap/auto-tab-groups/pull/135
 [#137]: https://github.com/nitzanpap/auto-tab-groups/pull/137
 [#138]: https://github.com/nitzanpap/auto-tab-groups/pull/138
+[#140]: https://github.com/nitzanpap/auto-tab-groups/pull/140
