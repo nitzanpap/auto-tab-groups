@@ -21,6 +21,11 @@ for those.
   another window ([#137]).
 - The shortcut that collapses or expands all groups never expanded them while the
   tab in view was in a group ([#137]).
+- Websites without a dot in their name, such as `http://intranet/`, were taken for
+  browser pages. They went to "System", or with that group off stayed ungrouped
+  even if a rule matched them. They are now treated like any other website: rules,
+  the catch-all rule and the right-click menu work for them, and they get their own
+  group when grouping by domain or sub-domain ([#138]).
 
 ## [3.16.4]
 
@@ -454,3 +459,4 @@ for those.
 [#133]: https://github.com/nitzanpap/auto-tab-groups/pull/133
 [#135]: https://github.com/nitzanpap/auto-tab-groups/pull/135
 [#137]: https://github.com/nitzanpap/auto-tab-groups/pull/137
+[#138]: https://github.com/nitzanpap/auto-tab-groups/pull/138

@@ -24,7 +24,8 @@ import {
   setGroupByMode,
   setMinimumTabs,
   TEST_URLS,
-  ungroupAllTabs
+  ungroupAllTabs,
+  waitForGroup
 } from "./helpers/extension-helpers"
 
 let context: BrowserContext
@@ -120,6 +121,24 @@ test.describe("System Group Toggle", () => {
 
     const groups = await getTabGroups(popupPage)
     expect(groups.some(group => group.title === "Example")).toBe(true)
+  })
+
+  test("a rule for a name without a dot works while disabled", async () => {
+    await setSystemGroupEnabled(popupPage, false)
+    const ruleId = await addCustomRule(popupPage, { name: "Work", domains: ["intranet"] })
+    await enableAutoGroup(popupPage)
+
+    await createTab(context, "https://intranet/")
+    await waitForGroup(popupPage, "Work")
+
+    if (ruleId) await deleteCustomRule(popupPage, ruleId)
+  })
+
+  test("a website without a dot in its name gets its own group", async () => {
+    await enableAutoGroup(popupPage)
+
+    await createTab(context, "https://intranet/")
+    await waitForGroup(popupPage, "Intranet")
   })
 
   test("disables the dependent new-empty-tabs toggle in the popup", async () => {

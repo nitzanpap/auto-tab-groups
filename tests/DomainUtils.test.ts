@@ -56,6 +56,24 @@ describe("DomainUtils", () => {
       expect(extractDomain("about:blank")).toBe("system")
     })
 
+    it.each([
+      "chrome-search://local-ntp/local-ntp.html",
+      "devtools://devtools/bundled/devtools_app.html",
+      "resource://gre/",
+      "file:///Users/me/notes.html"
+    ])("should return system for other browser pages: %s", url => {
+      expect(extractDomain(url)).toBe("system")
+    })
+
+    it.each([
+      ["http://intranet/", "intranet"],
+      ["https://my-local-vm:8443/login", "my-local-vm"],
+      ["http://NAS/", "nas"]
+    ])("should return the name of a website without a dot: %s", (url, name) => {
+      expect(extractDomain(url)).toBe(name)
+      expect(extractDomain(url, true)).toBe(name)
+    })
+
     it("should return null for empty string", () => {
       expect(extractDomain("")).toBe(null)
     })
@@ -112,6 +130,7 @@ describe("DomainUtils", () => {
 
     it('should return "System" for system domain', () => {
       expect(getDomainDisplayName("system")).toBe("System")
+      expect(getDomainDisplayName("intranet")).toBe("Intranet")
     })
 
     it("should remove www prefix and capitalize", () => {

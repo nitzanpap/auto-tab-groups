@@ -410,17 +410,17 @@ describe("Leaving a rule's group", () => {
       tabGroupState.systemGroupEnabled = false
     })
 
-    it.each(["chrome://settings/", "http://intranet/"])("make a tab leave: %s", async url => {
+    it("make a tab leave", async () => {
       await goTo(1, "https://news.com/")
-      await goTo(1, url)
+      await goTo(1, "chrome://settings/")
       expect(groupOf(1)).toBeNull()
     })
 
     it("don't when a rule takes them", async () => {
-      useRules(rule("News", "news.com", "intranet"))
+      useRules(rule("News", "news.com", "settings"))
       tabGroupState.systemGroupEnabled = false
       await goTo(1, "https://news.com/")
-      await goTo(1, "http://intranet/")
+      await goTo(1, "chrome://settings/")
       expect(groupOf(1)).toBe("News")
     })
 

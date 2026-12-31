@@ -114,7 +114,9 @@ export function extractDomain(url: string, includeSubDomain = false): string | n
       return hostname
     }
 
-    // Handle browser-specific and extension URLs
+    // Handle browser-specific and extension URLs. An address without a dot is one
+    // of those too, unless it is a website's, such as http://intranet/.
+    const isWebsite = protocol === "http:" || protocol === "https:"
     if (
       protocol === "chrome:" ||
       protocol === "chrome-extension:" ||
@@ -123,7 +125,7 @@ export function extractDomain(url: string, includeSubDomain = false): string | n
       protocol === "edge:" ||
       protocol === "safari:" ||
       hostname === "" ||
-      !hostname.includes(".")
+      (!isWebsite && !hostname.includes("."))
     ) {
       return "system"
     }
