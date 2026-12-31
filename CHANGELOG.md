@@ -15,12 +15,13 @@ for those.
 
 - The rule editor warns about patterns that match nothing, or far less than they
   seem to, such as `*youtube*`, `.*news.*` or `192.168.*`, and says what to write
-  instead. Opening a rule you saved earlier shows the warnings too.
+  instead. Opening a rule you saved earlier shows the warnings too ([#141]).
 
 ### Changed
 
 - The rule editor's help text mentions regular expressions, and the errors for a
-  pasted `https://` address and for a regex without slashes say how to fix them.
+  pasted `https://` address and for a regex without slashes say how to fix them
+  ([#141]).
 
 ### Fixed
 
@@ -482,3 +483,4 @@ for those.
 [#137]: https://github.com/nitzanpap/auto-tab-groups/pull/137
 [#138]: https://github.com/nitzanpap/auto-tab-groups/pull/138
 [#140]: https://github.com/nitzanpap/auto-tab-groups/pull/140
+[#141]: https://github.com/nitzanpap/auto-tab-groups/pull/141
