@@ -11,6 +11,17 @@ for those.
 
 ## [Unreleased]
 
+### Added
+
+- The rule editor warns about patterns that match nothing, or far less than they
+  seem to, such as `*youtube*`, `.*news.*` or `192.168.*`, and says what to write
+  instead. Opening a rule you saved earlier shows the warnings too.
+
+### Changed
+
+- The rule editor's help text mentions regular expressions, and the errors for a
+  pasted `https://` address and for a regex without slashes say how to fix them.
+
 ### Fixed
 
 - Firefox: switching to reader view moved a tab to "System", even if a rule matched

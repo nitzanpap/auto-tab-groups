@@ -289,6 +289,28 @@ describe("UrlPatternMatcher", () => {
       expect(result.error).toContain("invalid characters")
     })
 
+    it("should say how to fix a pasted address", () => {
+      for (const pattern of ["https://example.com", "https://*.example.com/*", "*://example.com"]) {
+        const result = urlPatternMatcher.validatePattern(pattern)
+        expect(result.isValid).toBe(false)
+        expect(result.error).toContain('Leave out "https://"')
+      }
+    })
+
+    it("should not mention https for other kinds of addresses", () => {
+      const result = urlPatternMatcher.validatePattern("file:///Users/me/report.pdf")
+      expect(result.isValid).toBe(false)
+      expect(result.error).not.toContain("https")
+    })
+
+    it("should say how to write a regex that has no slashes", () => {
+      for (const pattern of ["github\\.com", "^github", "(github|gitlab).com"]) {
+        const result = urlPatternMatcher.validatePattern(pattern)
+        expect(result.isValid).toBe(false)
+        expect(result.error).toContain("slash at both ends")
+      }
+    })
+
     it("should reject path pattern with invalid characters", () => {
       const result = urlPatternMatcher.validatePattern("example.com/<script>")
       expect(result.isValid).toBe(false)

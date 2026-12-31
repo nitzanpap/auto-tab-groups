@@ -242,6 +242,22 @@ title:*- Figma             -> every Figma document
   `Video - Channel - YouTube`. Extraction stays on the URL side, where the
   structure makes it unambiguous.
 
+### Common mistakes
+
+The rule editor points these out while you type. They can still be saved.
+
+| Pattern | Why it doesn't work | Use |
+| ------- | ------------------- | --- |
+| `*youtube*` | A pattern has to fit the whole domain, and `*` stops at a dot | `/youtube/` |
+| `.*news.*` | A regex needs a slash at both ends | `/news/` |
+| `youtube` | Matches only `http://youtube/` and sites ending in `.youtube` | `youtube.com` |
+| `.youtube.com` | No address starts with a dot | `youtube.com` |
+| `https://github.com/{org}` | Addresses are compared without `https://` | `github.com/{org}` |
+| `/github\.com$/` | A `/` always follows the domain | `/github\.com\//` |
+| `/localhost:3000/` | A regex can't see the port | `localhost:3000` |
+| `192.168.*` | An IP address has four numbers | `192.168.*.*` |
+| `!github.com` alone | Only leaves addresses out | add `*` |
+
 ### Limitations
 
 - Single `**` per domain or path component

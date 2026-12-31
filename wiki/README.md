@@ -95,7 +95,11 @@ grouping by site.
 | `jira.example.com/?ticket={ticket}` | One group per ticket, named after it |
 | `title:- Figma` | Any tab whose title contains "- Figma" |
 | `!github.com` | Leaves GitHub out of a rule that would otherwise match it |
+| `/youtube/` | Any address that contains "youtube" |
 | `*` | Catch-all: every tab no other rule took |
+
+Note that `*youtube*` does not mean "contains": a `*` stops at a dot. The rule
+editor warns you when a pattern won't match what it seems to.
 
 More patterns, including hash routes and regular expressions, are in
 the [feature reference](https://github.com/nitzanpap/auto-tab-groups/blob/master/docs/FEATURES.md#url-patterns).

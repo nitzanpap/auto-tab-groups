@@ -664,7 +664,7 @@
     "description": "Label for the patterns textarea."
   },
   "ruleModalPatternsHelp": {
-    "message": "Unterstützt: Domains, Platzhalter (*.example.com), Pfade (example.com/api/*), Query-Strings (site.com/?id={id}), Seitentitel (title:Barely Sociable), IP-Adressen und * allein für alles Übrige",
+    "message": "Unterstützt: Domains, Platzhalter (*.example.com), Pfade (example.com/api/*), Query-Strings (site.com/?id={id}), Seitentitel (title:Barely Sociable), IP-Adressen, reguläre Ausdrücke zwischen Schrägstrichen (/news|sport/) und * allein für alles Übrige",
     "description": "Help text for the patterns textarea."
   },
   "ruleModalColorLabel": {

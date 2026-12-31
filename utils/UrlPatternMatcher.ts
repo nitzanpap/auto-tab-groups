@@ -926,10 +926,21 @@ class UrlPatternMatcher {
       }
     }
 
-    if (!/^[a-zA-Z0-9.*-]+$/.test(domainPattern)) {
+    if (/^(https?|\*):$/i.test(domainPattern)) {
       return {
         isValid: false,
-        error: "Domain pattern contains invalid characters",
+        error: 'Leave out "https://" and start with the domain',
+        type: PATTERN_TYPES.SIMPLE_WILDCARD
+      }
+    }
+
+    if (!/^[a-zA-Z0-9.*-]+$/.test(domainPattern)) {
+      const hint = /[\\^$()[\]|+]/.test(domainPattern)
+        ? ". A regex needs a slash at both ends: /.../"
+        : ""
+      return {
+        isValid: false,
+        error: `Domain pattern contains invalid characters${hint}`,
         type: PATTERN_TYPES.SIMPLE_WILDCARD
       }
     }

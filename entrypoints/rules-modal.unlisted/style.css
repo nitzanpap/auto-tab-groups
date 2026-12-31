@@ -161,10 +161,17 @@ h1 {
   margin-top: 4px;
   font-size: 11px;
   min-height: 16px;
+  /* These messages are in English, so right-to-left would mix up the patterns */
+  unicode-bidi: plaintext;
 }
 
 .pattern-feedback.error {
   color: #dc3545;
+}
+
+.pattern-feedback.warning {
+  color: #8a6d3b;
+  white-space: pre-line;
 }
 
 .pattern-feedback.success {

@@ -7,12 +7,14 @@
  * - Editing a rule loads both fields back into the form
  * - Clearing the minimum restores the global setting
  * - Blacklist mode hides the minimum-tabs field
+ * - Patterns that can't match are pointed out, without blocking the save
  * - A regex is saved as typed, and a backup is restored with every setting
  * - A regex that is slow on some addresses doesn't stop the extension
  */
 
 import { type BrowserContext, expect, type Page, test } from "@playwright/test"
 import {
+  addCustomRule,
   closeTestTabs,
   createTab,
   deleteCustomRule,
@@ -223,5 +225,36 @@ test.describe("What a saved rule keeps", () => {
     const rules = await readRules()
     expect(rules["rule-a"]).toMatchObject(backup.rules["rule-a"])
     expect(rules["rule-b"]).toMatchObject(backup.rules["rule-b"])
+  })
+})
+
+test.describe("Rule editor - patterns that can't match", () => {
+  test("points one out while typing, and still saves it", async () => {
+    const editor = await openRuleEditor()
+    const feedback = editor.locator("#patternFeedback")
+
+    await editor.locator("#ruleName").fill("Videos")
+    await editor.locator("#rulePatterns").fill("github.com\n*youtube*")
+    await expect(feedback).toHaveClass(/warning/)
+    await expect(feedback).toContainText("/youtube/")
+
+    await editor.locator("#rulePatterns").fill("github.com\n/youtube/")
+    await expect(feedback).toHaveClass(/success/)
+
+    await editor.locator("#rulePatterns").fill("*youtube*")
+    await expect(feedback).toHaveClass(/warning/)
+    await editor.locator("#saveButton").click()
+    await expect.poll(async () => (await findRule("Videos"))?.domains).toEqual(["*youtube*"])
+  })
+
+  test("points out one that was saved before", async () => {
+    await addCustomRule(popupPage, { name: "Old", domains: [".*teststring.*"], color: "blue" })
+    const rule = await findRule("Old")
+
+    const editor = await openRuleEditor(`?edit=true&ruleId=${rule?.id}`)
+
+    await expect(editor.locator("#patternFeedback")).toHaveClass(/warning/)
+    await expect(editor.locator("#patternFeedback")).toContainText("/teststring/")
+    await editor.close()
   })
 })
