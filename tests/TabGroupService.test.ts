@@ -877,6 +877,84 @@ describe("TabGroupService", () => {
     })
   })
 
+  describe("Firefox View", () => {
+    // Firefox opens it as a hidden blank tab first
+    const firefoxView = {
+      id: 1,
+      url: "about:firefoxview",
+      hidden: true,
+      pinned: false,
+      windowId: 1,
+      groupId: -1
+    }
+
+    beforeEach(() => {
+      vi.clearAllMocks()
+      mockBrowser.tabGroups.query.mockResolvedValue([])
+      mockBrowser.tabs.query.mockResolvedValue([firefoxView])
+      mockBrowser.tabs.group.mockResolvedValue(100)
+    })
+
+    describe.each(["domain", "rules-only"] as const)("in %s mode", groupByMode => {
+      beforeEach(() => {
+        tabGroupState.updateFromStorage({ ...DEFAULT_STATE, groupByMode })
+      })
+
+      it.each([
+        "about:blank",
+        "about:firefoxview",
+        "about:firefoxview#history"
+      ])("should not be grouped: %s", async url => {
+        mockBrowser.tabs.get.mockResolvedValue({ ...firefoxView, url })
+
+        expect(await tabGroupService.handleTabUpdate(1, true)).toBe(false)
+        expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+      })
+
+      it("should be taken out of the System group", async () => {
+        mockBrowser.tabGroups.get.mockResolvedValue({ id: 5, title: "System", windowId: 1 })
+        mockBrowser.tabs.get.mockResolvedValue({ ...firefoxView, groupId: 5 })
+
+        await tabGroupService.handleTabUpdate(1)
+
+        expect(mockBrowser.tabs.ungroup).toHaveBeenCalledWith([1])
+        expect(mockBrowser.tabs.group).not.toHaveBeenCalled()
+      })
+
+      it("should not count towards a System group", async () => {
+        const settings = { ...firefoxView, id: 2, url: "about:config", hidden: false }
+        mockBrowser.tabs.query.mockResolvedValue([firefoxView, settings])
+
+        expect(await tabGroupService.countTabsForGroup("System", 1, null, 2)).toBe(1)
+      })
+    })
+
+    it.each([
+      "file:///Users/me/report.pdf",
+      "about:addons",
+      "moz-extension://abc/page.html"
+    ])("should not take other tabs that are hidden out of a group: %s", async url => {
+      tabGroupState.updateFromStorage({ ...DEFAULT_STATE, groupByMode: "rules-only" })
+      mockBrowser.tabGroups.get.mockResolvedValue({ id: 5, title: "System", windowId: 1 })
+      mockBrowser.tabs.get.mockResolvedValue({ ...firefoxView, url, groupId: 5 })
+
+      await tabGroupService.handleTabUpdate(1)
+
+      expect(mockBrowser.tabs.ungroup).not.toHaveBeenCalled()
+    })
+
+    it("should not keep websites that are hidden out of their group", async () => {
+      tabGroupState.updateFromStorage({ ...DEFAULT_STATE })
+      const hidden = { ...firefoxView, url: "https://example.com/" }
+      mockBrowser.tabs.get.mockResolvedValue(hidden)
+      mockBrowser.tabs.query.mockResolvedValue([hidden])
+
+      await tabGroupService.handleTabUpdate(1)
+
+      expect(mockBrowser.tabs.group).toHaveBeenCalled()
+    })
+  })
+
   describe("pinned tabs handling - comprehensive", () => {
     beforeEach(() => {
       vi.clearAllMocks()

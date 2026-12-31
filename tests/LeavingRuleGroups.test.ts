@@ -432,6 +432,15 @@ describe("Leaving a rule's group", () => {
     })
   })
 
+  it("keeps a tab in its group in Firefox's reader view", async () => {
+    await goTo(1, "https://news.com/story")
+    await goTo(1, `about:reader?url=${encodeURIComponent("https://news.com/story")}`)
+    expect(groupOf(1)).toBe("News")
+
+    await goTo(1, `about:reader?url=${encodeURIComponent("https://shop.com/")}`)
+    expect(groupOf(1)).toBeNull()
+  })
+
   describe("when a rule goes by titles", () => {
     beforeEach(async () => {
       useRules(rule("Chat", "title:Chat*"))

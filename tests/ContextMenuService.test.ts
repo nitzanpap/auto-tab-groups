@@ -323,6 +323,17 @@ describe("ContextMenuService", () => {
       expect(urls).toContain("amazon.com/cart")
     })
 
+    it("should use the article's address for Firefox's reader view", () => {
+      const article = encodeURIComponent("https://amazon.com/story")
+      const tabs = createMockTabs([
+        `about:reader?url=${article}`,
+        "about:reader?url=",
+        "about:config"
+      ])
+
+      expect(contextMenuService.extractFullUrls(tabs)).toEqual(["amazon.com/story"])
+    })
+
     it("should return sorted URL patterns", () => {
       const tabs = createMockTabs([
         "https://zebra.com/page",
