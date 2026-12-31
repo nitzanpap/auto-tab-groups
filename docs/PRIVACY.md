@@ -9,7 +9,9 @@ Auto Tab Groups is designed with privacy as a first-class priority. All AI featu
 ### Without AI Features
 
 - The extension only reads tab URLs and titles to determine grouping
-- All data stays in `browser.storage.local` (never transmitted)
+- All data stays in `browser.storage.local` (never transmitted), except for a note of
+  which group each tab's page belongs in. That one is kept in `browser.storage.session`,
+  in memory, and is gone when the browser closes
 - No analytics, tracking, or telemetry
 
 ### With AI Features Enabled

@@ -217,6 +217,7 @@ export default defineBackground(() => {
           case "setGroupByMode":
             tabGroupState.groupByMode = msg.mode
             await saveState()
+            await tabGroupService.forgetPages()
 
             if (tabGroupState.autoGroupingEnabled) {
               await tabGroupService.ungroupAllTabs()
@@ -865,6 +866,9 @@ export default defineBackground(() => {
   browser.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
     try {
       console.log(`[tabs.onUpdated] Tab ${tabId} updated:`, changeInfo)
+      if (changeInfo.url) tabGroupService.markNewPage(tabId, changeInfo.url)
+      if (changeInfo.title) tabGroupService.markNewTitle(tabId)
+
       if (changeInfo.url) {
         console.log(`[tabs.onUpdated] URL changed to: ${changeInfo.url}`)
         await ensureStateLoaded()
@@ -873,12 +877,15 @@ export default defineBackground(() => {
         console.log(`[tabs.onUpdated] Tab ${tabId} was unpinned, applying grouping`)
         await ensureStateLoaded()
         await tabGroupService.handleTabUpdate(tabId)
-      } else if (changeInfo.title) {
+      } else if (changeInfo.title || changeInfo.status === "complete") {
         // Titles arrive after the URL and change again on client-side
         // navigation, so this only costs anything when a rule matches on them
         await ensureStateLoaded()
-        if (rulesService.hasTitleRules()) {
-          console.log(`[tabs.onUpdated] Title changed to: ${changeInfo.title}`)
+        // A tab isn't taken out of its group before its page has loaded, as the
+        // title may still match. A page without one only reports that it loaded.
+        const mayLeaveGroup = tabGroupState.groupByMode === "rules-only"
+        if (rulesService.hasTitleRules() && (changeInfo.title || mayLeaveGroup)) {
+          console.log(`[tabs.onUpdated] Title or status changed:`, changeInfo)
           await tabGroupService.handleTabUpdate(tabId)
         }
       }
@@ -893,6 +900,8 @@ export default defineBackground(() => {
       if (tab.id) {
         tabGroupService.markAsNewTab(tab.id)
       }
+      await ensureStateLoaded()
+      await tabGroupService.noteOpenedFromGroup(tab)
       // When a tab is opened via "Open link in new tab" (has openerTabId),
       // the browser may initially report a system URL (about:blank, chrome://newtab, etc.)
       // before the real destination URL arrives via onUpdated. Defer grouping to
@@ -911,7 +920,6 @@ export default defineBackground(() => {
       }
 
       if (tab.url && tab.id) {
-        await ensureStateLoaded()
         await tabGroupService.handleTabUpdate(tab.id)
       }
     } catch (error) {

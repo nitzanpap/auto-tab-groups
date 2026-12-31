@@ -34,6 +34,17 @@ interface CollapseState {
 const MAX_REFILES = 3
 const REFILE_WINDOW_MS = 60_000
 
+/** What is known about the page in a tab, in rules-only mode */
+interface PageNote {
+  /** The group the page belongs in. Null if none, or if the user chose the tab's place. */
+  group: string | null
+  /** Whether the page has loaded and has its title, so only the title can still change */
+  isSettled: boolean
+}
+
+/** Where the browser session keeps a tab's PageNote */
+const pageNoteKey = (tabId: number) => `page:${tabId}`
+
 class TabGroupServiceSimplified {
   private recentlyCreatedTabIds = new Set<number>()
   private processingTabs = new Map<number, Promise<boolean>>()
@@ -41,6 +52,10 @@ class TabGroupServiceSimplified {
   private missedUpdates = new Map<number, boolean>()
   // ponytail: entries for closed tabs linger until the service worker restarts; tiny
   private refileTimes = new Map<number, number[]>()
+  /** The address of tabs that went to another page since their PageNote was written */
+  private newPages = new Map<number, string>()
+  /** Tabs whose page has reported its title */
+  private titledPages = new Set<number>()
   private bulkOperationInProgress = false
   private windowsToSortAfterBulk = new Set<number>()
   private groupingUnviewedTabs = false
@@ -174,13 +189,41 @@ class TabGroupServiceSimplified {
   }
 
   private async _doHandleTabUpdate(tabId: number, forceGrouping: boolean): Promise<boolean> {
-    if (!forceGrouping && !tabGroupState.autoGroupingEnabled) return false
+    if (!forceGrouping && !tabGroupState.autoGroupingEnabled) return await this.leaveAlone(tabId)
 
     try {
       console.log(`[TabGroupService] Processing tab ${tabId}`)
 
       const tab = await browser.tabs.get(tabId)
       console.log(`[TabGroupService] Tab URL: ${tab.url}`)
+
+      // Skip pinned tabs
+      if (tab.pinned) {
+        console.log(`[TabGroupService] Tab ${tabId} is pinned, skipping`)
+        return await this.leaveAlone(tabId)
+      }
+
+      // Never move a tab out of a group the user marked protected. This runs
+      // before every grouping path — rules, domain, catch-all and the
+      // below-threshold ungroup — so protection holds everywhere.
+      if (await this.isInProtectedGroup(tab)) {
+        console.log(`[TabGroupService] Tab ${tabId} is in a protected group, leaving it alone`)
+        return await this.leaveAlone(tabId)
+      }
+
+      // Same for a group we didn't create: one the user made by hand, or one
+      // another extension manages, often under a title that changes (#96).
+      if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) {
+        console.log(`[TabGroupService] Tab ${tabId} is in a group we didn't create, leaving it`)
+        return await this.leaveAlone(tabId)
+      }
+
+      // Leave a background tab where it was opened until the user looks at it.
+      // forceGrouping bypasses this, so "Group Tabs" still files everything.
+      if (!forceGrouping && this.shouldWaitForFirstView(tab)) {
+        console.log(`[TabGroupService] Tab ${tabId} not viewed yet, leaving it next to its opener`)
+        return false
+      }
 
       // Check if this is a system URL and user has disabled grouping system tabs.
       // systemGroupEnabled wins over forceGrouping: when the System group is off
@@ -191,36 +234,8 @@ class TabGroupServiceSimplified {
           console.log(
             `[TabGroupService] Tab ${tabId} has a system URL and grouping system tabs is disabled`
           )
-          return false
+          return await this.skipSystemPage(tabId, tab)
         }
-      }
-
-      // Skip pinned tabs
-      if (tab.pinned) {
-        console.log(`[TabGroupService] Tab ${tabId} is pinned, skipping`)
-        return false
-      }
-
-      // Never move a tab out of a group the user marked protected. This runs
-      // before every grouping path — rules, domain, catch-all and the
-      // below-threshold ungroup — so protection holds everywhere.
-      if (await this.isInProtectedGroup(tab)) {
-        console.log(`[TabGroupService] Tab ${tabId} is in a protected group, leaving it alone`)
-        return false
-      }
-
-      // Same for a group we didn't create: one the user made by hand, or one
-      // another extension manages, often under a title that changes (#96).
-      if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) {
-        console.log(`[TabGroupService] Tab ${tabId} is in a group we didn't create, leaving it`)
-        return false
-      }
-
-      // Leave a background tab where it was opened until the user looks at it.
-      // forceGrouping bypasses this, so "Group Tabs" still files everything.
-      if (!forceGrouping && this.shouldWaitForFirstView(tab)) {
-        console.log(`[TabGroupService] Tab ${tabId} not viewed yet, leaving it next to its opener`)
-        return false
       }
 
       // Check blacklist rules — if matched, ungroup the tab and skip all grouping
@@ -232,7 +247,7 @@ class TabGroupServiceSimplified {
         if (tab.groupId && tab.groupId !== -1) {
           await withTabEditRetry(() => browser.tabs.ungroup([tabId]))
         }
-        return false
+        return await this.leaveAlone(tabId)
       }
 
       // Handle rules-only mode
@@ -252,7 +267,7 @@ class TabGroupServiceSimplified {
 
         if (!effectiveRule) {
           console.log(`[TabGroupService] Rules-only mode: No rule found for ${tab.url}`)
-          return false
+          return await this.leaveGroupOfLastPage(tabId, tab)
         }
 
         const groupName = effectiveRule.effectiveGroupName || effectiveRule.name
@@ -275,6 +290,170 @@ class TabGroupServiceSimplified {
       console.error(`[TabGroupService] Error processing tab ${tabId}:`, error)
       return false
     }
+  }
+
+  /**
+   * Notes are kept for the browser session, because the worker is usually
+   * restarted before a tab goes to its next page.
+   *
+   * ponytail: those of closed tabs stay until the browser closes; tiny
+   */
+  private async setPageNote(tabId: number, note: PageNote): Promise<void> {
+    if (tabGroupState.groupByMode !== "rules-only") return
+    try {
+      await browser.storage.session.set({ [pageNoteKey(tabId)]: note })
+    } catch (error) {
+      console.warn(`[TabGroupService] Could not write a note about tab ${tabId}:`, error)
+    }
+  }
+
+  private async getPageNote(tabId: number): Promise<PageNote | undefined> {
+    if (tabGroupState.groupByMode !== "rules-only") return undefined
+    const key = pageNoteKey(tabId)
+    try {
+      return (await browser.storage.session.get(key))[key] as PageNote | undefined
+    } catch (error) {
+      console.warn(`[TabGroupService] Could not read the note about tab ${tabId}:`, error)
+      return undefined
+    }
+  }
+
+  /** Notes that the page in a tab belongs in this group */
+  private async notePageGroup(tabId: number, tab: Browser.tabs.Tab, group: string): Promise<void> {
+    const last = await this.getPageNote(tabId)
+    const newPage = this.newPages.get(tabId)
+    // It may have gone to yet another page while it was being moved
+    const isOutdated = newPage !== undefined && newPage !== tab.url
+    if (!isOutdated) this.newPages.delete(tabId)
+    const wasSettled = newPage === undefined && last?.isSettled === true
+    const hasLoaded = !isOutdated && tab.status !== "loading" && this.titledPages.has(tabId)
+    await this.setPageNote(tabId, { group, isSettled: wasSettled || hasLoaded })
+  }
+
+  /**
+   * For a page that isn't filed. From here on, whichever group the tab is in is
+   * where the user wants it.
+   */
+  private async leaveAlone(tabId: number): Promise<false> {
+    this.newPages.delete(tabId)
+    await this.setPageNote(tabId, { group: null, isSettled: false })
+    return false
+  }
+
+  /** Call when a tab goes to another page, before filing it */
+  markNewPage(tabId: number, url: string): void {
+    this.newPages.set(tabId, url)
+    this.titledPages.delete(tabId)
+  }
+
+  /** Call when a tab gets a new title, before filing it */
+  markNewTitle(tabId: number): void {
+    this.titledPages.add(tabId)
+  }
+
+  /**
+   * Call when the mode changes: notes are only kept up to date in rules-only
+   * mode. Nothing else is in the session storage.
+   */
+  async forgetPages(): Promise<void> {
+    await this.inTurn(async () => {
+      try {
+        await browser.storage.session.clear()
+      } catch (error) {
+        console.warn("[TabGroupService] Could not clear the notes about tabs:", error)
+      }
+    })
+  }
+
+  /**
+   * A link opens in the group of the tab it is in, so for the new tab the page
+   * with the link counts as its last one. Noted as soon as the tab opens: when
+   * its turn comes, the other tab may have gone elsewhere, or the user may have
+   * put this one in a group.
+   */
+  async noteOpenedFromGroup(tab: Browser.tabs.Tab): Promise<void> {
+    const { id, openerTabId, groupId } = tab
+    if (id === undefined || openerTabId === undefined || !groupId || groupId === -1) return
+
+    // An empty tab is there because the user opened it in the group. In Firefox,
+    // a link starts out as about:blank.
+    const address = tab.pendingUrl || tab.url || ""
+    if (address !== "about:blank" && this.isNewTabUrl(address)) return
+
+    await this.inTurn(async () => {
+      const title = (await this.getPageNote(openerTabId))?.group
+      if (!title) return
+      // The user may have moved the other tab to a group its page isn't for
+      const group = await browser.tabGroups.get(groupId).catch(() => null)
+      if (group && this.hasTitle(group, title)) {
+        await this.setPageNote(id, { group: title, isSettled: false })
+      }
+    })
+  }
+
+  /**
+   * Writes the missing notes about open tabs, in every window. They are lost
+   * when the extension is updated, for example.
+   */
+  private async noteOpenPages(): Promise<void> {
+    if (tabGroupState.groupByMode !== "rules-only" || !browser.tabGroups) return
+    try {
+      const notes = await browser.storage.session.get(null)
+      const groups = await browser.tabGroups.query({})
+      for (const tab of await browser.tabs.query({})) {
+        const group = groups.find(({ id }) => id === tab.groupId)
+        if (tab.id === undefined || !tab.url || pageNoteKey(tab.id) in notes) continue
+
+        const title = group && (await this.getExpectedGroupTitle(tab))
+        // While it loads, its title may still match a rule
+        const mayStillMatch = group && tab.status === "loading" && rulesService.hasTitleRules()
+        if (title && this.hasTitle(group, title)) await this.notePageGroup(tab.id, tab, title)
+        else if (!mayStillMatch) await this.leaveAlone(tab.id)
+      }
+    } catch (error) {
+      console.warn("[TabGroupService] Could not write notes about the open tabs:", error)
+    }
+  }
+
+  /** Browser pages aren't filed, but in rules-only mode they don't stay in a rule's group */
+  private async skipSystemPage(tabId: number, tab: Browser.tabs.Tab): Promise<boolean> {
+    if (tabGroupState.groupByMode !== "rules-only") return false
+    if (await rulesService.findMatchingRule(tab.url || "", tab.title)) return false
+    return await this.leaveGroupOfLastPage(tabId, tab)
+  }
+
+  /**
+   * Takes a tab that no rule matches out of its group, if its last page is why
+   * it's there. A tab that the user put in the group stays.
+   */
+  private async leaveGroupOfLastPage(tabId: number, tab: Browser.tabs.Tab): Promise<boolean> {
+    // Its page is still to come
+    if (!tab.url || tab.url === "about:blank") return false
+
+    const isGrouped = tab.groupId && tab.groupId !== -1
+    const group = isGrouped ? await browser.tabGroups.get(tab.groupId) : null
+    const note = await this.getPageNote(tabId)
+    if (!group || !note?.group || !this.hasTitle(group, note.group)) {
+      return await this.leaveAlone(tabId)
+    }
+
+    if (rulesService.hasTitleRules()) {
+      // Only its title changed. If tabs left for that, a page that keeps
+      // changing its title would make its tab jump in and out of the group.
+      if (note.isSettled && !this.newPages.has(tabId)) return false
+
+      // The title is still to come, and a rule may match it
+      if (tab.status === "loading") {
+        this.newPages.delete(tabId)
+        await this.setPageNote(tabId, { ...note, isSettled: false })
+        return false
+      }
+    }
+
+    await withTabEditRetry(() => browser.tabs.ungroup([tabId]))
+    await this.disbandIfTooSmall(group.id)
+    await this.leaveAlone(tabId)
+    return true
   }
 
   /** Whether a group goes by this title, with or without its sort number */
@@ -752,6 +931,13 @@ class TabGroupServiceSimplified {
     if (existingGroup) {
       if (tab.groupId === existingGroup.id) {
         console.log(`[TabGroupService] Tab ${tabId} already in correct group`)
+
+        // If the last page didn't belong here, the user put the tab in this
+        // group. It stays then, whichever pages follow.
+        const note = await this.getPageNote(tabId)
+        if (note && note.group !== expectedTitle) await this.leaveAlone(tabId)
+        else await this.notePageGroup(tabId, tab, expectedTitle)
+
         if (this.consumeNewTabFlag(tabId) && tabGroupState.openTabNextToCurrent) {
           await this.repositionTabNextToOpener(tabId, tab, existingGroup.id)
         }
@@ -766,6 +952,7 @@ class TabGroupServiceSimplified {
           groupId: existingGroup.id
         })
       )
+      await this.notePageGroup(tabId, tab, expectedTitle)
 
       this.consumeNewTabFlag(tabId)
       if (tabGroupState.openTabNextToCurrent) {
@@ -820,7 +1007,7 @@ class TabGroupServiceSimplified {
         await withTabEditRetry(() => browser.tabs.ungroup([tabId]))
       }
 
-      return false
+      return await this.leaveAlone(tabId)
     }
 
     // Create new group
@@ -833,6 +1020,7 @@ class TabGroupServiceSimplified {
       const { windowId } = await browser.tabs.get(tabId)
       return await browser.tabs.group({ tabIds: [tabId], createProperties: { windowId } })
     })
+    await this.notePageGroup(tabId, tab, expectedTitle)
 
     try {
       const updateOptions: Browser.tabGroups.UpdateProperties = {
@@ -905,12 +1093,14 @@ class TabGroupServiceSimplified {
 
       const tabs = await this.findTabsForNewGroup(expectedTitle, windowId, customRule)
       // One by one: adding several just-opened tabs at once crashes Chrome 143
-      for (const { id } of tabs) {
+      for (const tab of tabs) {
+        const { id } = tab
         if (id === undefined) continue
         try {
           await withTabEditRetry(() =>
             browser.tabs.group({ tabIds: [id], groupId: existingGroup.id })
           )
+          await this.notePageGroup(id, tab, expectedTitle)
         } catch (error) {
           // Closed meanwhile, for example. The others still belong in the group.
           console.warn(`[TabGroupService] Could not add tab ${id} to "${expectedTitle}":`, error)
@@ -997,6 +1187,7 @@ class TabGroupServiceSimplified {
     this.bulkOperationInProgress = true
     try {
       console.log(`[TabGroupService] Starting bulk grouping`)
+      await this.inTurn(() => this.noteOpenPages())
 
       const tabs = await browser.tabs.query({ currentWindow: true })
 
@@ -1364,6 +1555,18 @@ class TabGroupServiceSimplified {
   }
 
   /**
+   * The groups that can be collapsed without hiding the page in view, in any
+   * window
+   */
+  private async getGroupsOutOfView(
+    groups: Browser.tabGroups.TabGroup[]
+  ): Promise<Browser.tabGroups.TabGroup[]> {
+    const activeTabs = await browser.tabs.query({ active: true })
+    const inView = new Set(activeTabs.map(tab => tab.groupId))
+    return groups.filter(group => !inView.has(group.id))
+  }
+
+  /**
    * Toggles collapse state of all groups
    */
   async toggleAllGroupsCollapse(): Promise<CollapseState> {
@@ -1373,18 +1576,10 @@ class TabGroupServiceSimplified {
       const groups = await browser.tabGroups.query({})
       if (groups.length === 0) return { isCollapsed: false }
 
-      const [activeTab] = await browser.tabs.query({
-        active: true,
-        currentWindow: true
-      })
-      const activeTabGroupId = activeTab?.groupId !== -1 ? activeTab?.groupId : null
+      const outOfView = await this.getGroupsOutOfView(groups)
+      const newState = outOfView.some(group => !group.collapsed)
 
-      const hasExpanded = groups.some(group => !group.collapsed)
-      const newState = hasExpanded
-
-      for (const group of groups) {
-        if (newState && group.id === activeTabGroupId) continue
-
+      for (const group of newState ? outOfView : groups) {
         try {
           await browser.tabGroups.update(group.id, { collapsed: newState })
         } catch (error) {
@@ -1409,17 +1604,10 @@ class TabGroupServiceSimplified {
       const groups = await browser.tabGroups.query({})
       if (groups.length === 0) return { isCollapsed: false }
 
-      const [activeTab] = await browser.tabs.query({
-        active: true,
-        currentWindow: true
-      })
-      const activeTabGroupId = activeTab?.groupId !== -1 ? activeTab?.groupId : null
+      const outOfView = await this.getGroupsOutOfView(groups)
+      if (outOfView.length === 0) return { isCollapsed: false }
 
-      const nonActiveGroups = groups.filter(group => group.id !== activeTabGroupId)
-      if (nonActiveGroups.length === 0) return { isCollapsed: false }
-
-      const allCollapsed = nonActiveGroups.every(group => group.collapsed)
-      return { isCollapsed: allCollapsed }
+      return { isCollapsed: outOfView.every(group => group.collapsed) }
     } catch (error) {
       console.error(`[TabGroupService] Error getting collapse state:`, error)
       return { isCollapsed: false }
@@ -1494,15 +1682,8 @@ class TabGroupServiceSimplified {
       if (!browser.tabGroups) return false
 
       const groups = await browser.tabGroups.query({})
-      const [activeTab] = await browser.tabs.query({
-        active: true,
-        currentWindow: true
-      })
-      const activeTabGroupId = activeTab?.groupId !== -1 ? activeTab?.groupId : null
 
-      for (const group of groups) {
-        if (group.id === activeTabGroupId) continue
-
+      for (const group of await this.getGroupsOutOfView(groups)) {
         try {
           await browser.tabGroups.update(group.id, { collapsed: true })
         } catch (error) {

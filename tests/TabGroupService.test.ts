@@ -1091,6 +1091,64 @@ describe("TabGroupService", () => {
     })
   })
 
+  describe("collapsing with several windows", () => {
+    const COLLAPSED = { collapsed: true }
+
+    /** Window 1 shows group 100, window 2 group 200. 101 and 201 are out of view. */
+    function twoWindows(collapsedIds: number[] = [], groupInFront = 100): void {
+      const active = [
+        { id: 1, windowId: 1, groupId: groupInFront, active: true },
+        { id: 2, windowId: 2, groupId: 200, active: true }
+      ]
+      mockBrowser.tabs.get.mockResolvedValue(active[0])
+      mockBrowser.tabs.query.mockImplementation(
+        async (query: { windowId?: number; currentWindow?: boolean }) =>
+          query.currentWindow || query.windowId === 1 ? [active[0]] : active
+      )
+      mockBrowser.tabGroups.query.mockImplementation(async (query: { windowId?: number }) =>
+        [100, 101, 200, 201]
+          .map(id => ({ id, windowId: id < 200 ? 1 : 2, collapsed: collapsedIds.includes(id) }))
+          .filter(group => query.windowId === undefined || group.windowId === query.windowId)
+      )
+    }
+
+    const updated = () => mockBrowser.tabGroups.update.mock.calls
+
+    it("Collapse All leaves the group in view in every window", async () => {
+      twoWindows()
+      await tabGroupService.collapseAllGroups()
+      expect(updated()).toEqual([
+        [101, COLLAPSED],
+        [201, COLLAPSED]
+      ])
+    })
+
+    it("auto-collapse leaves the group in view in the other window", async () => {
+      twoWindows([], -1)
+      await tabGroupService.collapseOtherGroups(1)
+      expect(updated()).toContainEqual([100, COLLAPSED])
+      expect(updated()).toContainEqual([101, COLLAPSED])
+      expect(updated()).not.toContainEqual([200, COLLAPSED])
+    })
+
+    it("the shortcut collapses only groups out of view", async () => {
+      twoWindows()
+      expect(await tabGroupService.toggleAllGroupsCollapse()).toEqual({ isCollapsed: true })
+      expect(updated()).toEqual([
+        [101, COLLAPSED],
+        [201, COLLAPSED]
+      ])
+    })
+
+    it("the shortcut expands once every group out of view is collapsed", async () => {
+      twoWindows([101, 201])
+      expect(await tabGroupService.getGroupsCollapseState()).toEqual({ isCollapsed: true })
+      expect(await tabGroupService.toggleAllGroupsCollapse()).toEqual({ isCollapsed: false })
+      expect(updated()).toContainEqual([101, { collapsed: false }])
+      expect(updated()).toContainEqual([201, { collapsed: false }])
+    })
+  })
+
   describe("tab positioning next to opener", () => {
     beforeEach(() => {
       vi.clearAllMocks()

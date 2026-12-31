@@ -28,6 +28,7 @@ vi.mock("../services", async () => ({
     restoreSavedColors: vi.fn(),
     groupAllTabs: vi.fn(),
     markAsNewTab: vi.fn(),
+    noteOpenedFromGroup: vi.fn(),
     isNewTabUrl: () => false,
     handleTabUpdate: vi.fn()
   }

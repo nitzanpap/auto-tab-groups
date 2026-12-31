@@ -12,7 +12,9 @@ import {
   closeTestTabs,
   collapseAllGroups,
   createTab,
+  disableAutoCollapse,
   disableAutoGroup,
+  enableAutoCollapse,
   enableAutoGroup,
   expandAllGroups,
   getExtensionId,
@@ -167,5 +169,64 @@ test.describe("Group Operations - Collapse/Expand", () => {
     // Cleanup
     await tab1.close()
     await tab2.close()
+  })
+
+  test("toggle expands again while a grouped tab is in view", async () => {
+    await enableAutoGroup(popupPage)
+    await createTab(context, TEST_URLS.domain1)
+    await createTab(context, TEST_URLS.domain2)
+    await waitForGroup(popupPage, "Example")
+    await waitForGroup(popupPage, "Httpbin")
+
+    expect(await toggleCollapseGroups(popupPage)).toBe(true)
+    await waitForGroups(popupPage, gs => gs.some(g => g.title === "Example" && g.collapsed))
+
+    expect(await toggleCollapseGroups(popupPage)).toBe(false)
+    await waitForGroups(popupPage, gs => gs.every(g => !g.collapsed))
+  })
+})
+
+test.describe("Collapsing with several windows", () => {
+  let otherWindow: number
+
+  /** Shows Example in another window, with Httpbin out of view there */
+  test.beforeEach(async () => {
+    await enableAutoGroup(popupPage)
+    otherWindow = await popupPage.evaluate(
+      async urls => {
+        const { id } = await chrome.windows.create({ url: urls, focused: false })
+        return id as number
+      },
+      [TEST_URLS.domain1, TEST_URLS.domain2]
+    )
+    await waitForGroup(popupPage, "Example")
+    await waitForGroup(popupPage, "Httpbin")
+  })
+
+  test.afterEach(async () => {
+    await popupPage.evaluate(id => chrome.windows.remove(id), otherWindow)
+  })
+
+  test("Collapse All leaves the group in view in the other window", async () => {
+    await collapseAllGroups(popupPage)
+
+    const groups = await getTabGroups(popupPage)
+    expect(groups.find(g => g.title === "Httpbin")?.collapsed).toBe(true)
+    expect(groups.find(g => g.title === "Example")?.collapsed).toBe(false)
+  })
+
+  test("auto-collapse leaves the group in view in the other window", async () => {
+    await enableAutoCollapse(popupPage)
+    try {
+      // Going to a tab without a group collapses the rest
+      await context.newPage()
+      await popupPage.bringToFront()
+      await waitForGroups(popupPage, gs => gs.some(g => g.title === "Httpbin" && g.collapsed))
+
+      const groups = await getTabGroups(popupPage)
+      expect(groups.find(g => g.title === "Example")?.collapsed).toBe(false)
+    } finally {
+      await disableAutoCollapse(popupPage)
+    }
   })
 })
