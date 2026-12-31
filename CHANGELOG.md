@@ -15,11 +15,12 @@ for those.
 
 - With Group by set to "Rules only", a tab stayed in a rule's group, or in
   "System", after going to a page that no rule matches. It now leaves the group,
-  and so does a link opened from it. Tabs you put in a group yourself stay.
+  and so does a link opened from it. Tabs you put in a group yourself stay
+  ([#137]).
 - Collapse All and auto-collapse also collapsed the group you were viewing in
-  another window.
+  another window ([#137]).
 - The shortcut that collapses or expands all groups never expanded them while the
-  tab in view was in a group.
+  tab in view was in a group ([#137]).
 
 ## [3.16.4]
 
@@ -452,3 +453,4 @@ for those.
 [#131]: https://github.com/nitzanpap/auto-tab-groups/pull/131
 [#133]: https://github.com/nitzanpap/auto-tab-groups/pull/133
 [#135]: https://github.com/nitzanpap/auto-tab-groups/pull/135
+[#137]: https://github.com/nitzanpap/auto-tab-groups/pull/137
