@@ -127,6 +127,12 @@ describe("Catch-all rules", () => {
       expect(await rulesService.findCatchAllRule("about:blank")).toBeNull()
       expect(await rulesService.findCatchAllRule("chrome://settings/")).toBeNull()
     })
+
+    it("should match a website whose name has no dot", async () => {
+      setupRules({ "rule-catch": catchAll() })
+
+      expect(await rulesService.findCatchAllRule("http://intranet/")).not.toBeNull()
+    })
   })
 
   describe("rules-only mode", () => {

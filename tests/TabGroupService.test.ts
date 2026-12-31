@@ -657,6 +657,65 @@ describe("TabGroupService", () => {
       expect(mockBrowser.tabs.group).toHaveBeenCalled()
     })
 
+    describe("websites whose name has no dot", () => {
+      const tab = { id: 1, url: "http://intranet/", pinned: false, windowId: 1, groupId: -1 }
+
+      beforeEach(() => {
+        mockBrowser.tabs.get.mockResolvedValue(tab)
+        mockBrowser.tabs.query.mockResolvedValue([tab])
+        mockBrowser.tabs.group.mockResolvedValue(100)
+      })
+
+      function addWorkRule(groupByMode: "domain" | "rules-only"): void {
+        tabGroupState.updateFromStorage({
+          ...DEFAULT_STATE,
+          systemGroupEnabled: false,
+          groupByMode,
+          customRules: {
+            work: {
+              id: "work",
+              name: "Work",
+              domains: ["intranet"],
+              color: "blue",
+              enabled: true,
+              priority: 1,
+              createdAt: ""
+            }
+          }
+        })
+      }
+
+      it.each(["domain", "rules-only"] as const)("should follow a rule in %s mode", async mode => {
+        addWorkRule(mode)
+        await tabGroupService.handleTabUpdate(1)
+
+        expect(mockBrowser.tabGroups.update).toHaveBeenCalledWith(
+          100,
+          expect.objectContaining({ title: "Work" })
+        )
+      })
+
+      it("should follow a rule when all tabs are grouped by hand", async () => {
+        addWorkRule("domain")
+        await tabGroupService.groupAllTabsManually()
+
+        expect(mockBrowser.tabGroups.update).toHaveBeenCalledWith(
+          100,
+          expect.objectContaining({ title: "Work" })
+        )
+      })
+
+      it.each([true, false])("should get their own group, with System on: %s", async isOn => {
+        tabGroupState.systemGroupEnabled = isOn
+        await tabGroupService.handleTabUpdate(1)
+
+        expect(mockBrowser.tabGroups.update).toHaveBeenCalledWith(
+          100,
+          expect.objectContaining({ title: "Intranet" })
+        )
+      })
+    })
+
     it("should still group system URLs when the System group is enabled", async () => {
       tabGroupState.systemGroupEnabled = true
       mockBrowser.tabs.get.mockResolvedValue({

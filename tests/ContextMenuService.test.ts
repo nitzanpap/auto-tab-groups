@@ -197,6 +197,12 @@ describe("ContextMenuService", () => {
   })
 
   describe("extractUniqueDomains", () => {
+    it("should include websites whose name has no dot", () => {
+      const tabs = createMockTabs(["http://intranet/", "chrome://settings/"])
+
+      expect(contextMenuService.extractUniqueDomains(tabs)).toEqual(["intranet"])
+    })
+
     it("should extract unique domains from tabs", () => {
       const tabs = createMockTabs([
         "https://amazon.com/product/123",
