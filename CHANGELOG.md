@@ -11,6 +11,8 @@ for those.
 
 ## [Unreleased]
 
+## [3.16.5]
+
 ### Fixed
 
 - With Group by set to "Rules only", a tab stayed in a rule's group, or in
@@ -386,7 +388,8 @@ for those.
 - Tab groups for internationalized domains showed punycode — `Xn--mnchen-3ya`
   instead of `München` ([#75], closes [#74]).
 
-[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.4...HEAD
+[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.5...HEAD
+[3.16.5]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.5
 [3.16.4]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.4
 [3.16.3]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.3
 [3.16.2]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.2
