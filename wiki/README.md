@@ -43,7 +43,7 @@ The buttons at the top of the popup:
 | Group Tabs | Groups every tab in the window now |
 | Ungroup All | Ungroups the extension's own groups |
 | Generate New Colors | Gives each group a new random color; rule colors stay |
-| Collapse All / Expand All | Collapses or expands every group |
+| Collapse All / Expand All | Collapses or expands every group. The group you're viewing in each window stays open |
 
 ## Choose how tabs are grouped
 
@@ -54,7 +54,7 @@ Rules only, Domain and Sub-domain.
 | ------ | ------ |
 | Rules & Domain (default) | Your rules first, then one group per site |
 | Rules & Sub-domain | Your rules first, then one group per sub-domain, so `docs.google.com` and `mail.google.com` are separate |
-| Rules only | Only tabs a rule matches; everything else stays ungrouped |
+| Rules only | Only tabs a rule matches; everything else stays ungrouped. A tab leaves its group when it goes to a page no rule matches, unless you put it there yourself |
 
 **Minimum tabs to form a group** is the setting that most changes how tidy the
 tab bar feels. At 1, every site gets a group as soon as it has one tab. At 2 or

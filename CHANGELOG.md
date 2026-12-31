@@ -11,6 +11,16 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- With Group by set to "Rules only", a tab stayed in a rule's group, or in
+  "System", after going to a page that no rule matches. It now leaves the group,
+  and so does a link opened from it. Tabs you put in a group yourself stay.
+- Collapse All and auto-collapse also collapsed the group you were viewing in
+  another window.
+- The shortcut that collapses or expands all groups never expanded them while the
+  tab in view was in a group.
+
 ## [3.16.4]
 
 ### Fixed

@@ -107,7 +107,7 @@ popup":
 | Turn auto-grouping on or off | Same as the Auto-Group Mode toggle |
 | Group all tabs now | Same as the Group Tabs button |
 | Ungroup all tabs | Same as the Ungroup All button |
-| Collapse or expand all groups | Collapses all groups, or expands them if all are collapsed |
+| Collapse or expand all groups | Same as Collapse All, or as Expand All when there is nothing left to collapse |
 | Collapse all groups | Same as the Collapse All button |
 | Expand all groups | Same as the Expand All button |
 | Move tab to its group's window | Same as the right-click item |
@@ -315,9 +315,8 @@ Group colors are saved persistently and restored after browser restarts.
 
 Two stateless buttons for predictable behavior:
 
-- **Collapse All**: Collapses all groups
+- **Collapse All**: Collapses all groups, except the one in view in each window
 - **Expand All**: Expands all groups
-- **Firefox**: Respects active tab constraint (active tab's group stays expanded)
 
 ## Minimum Tabs Threshold
 
@@ -361,7 +360,8 @@ Focus Mode automatically collapses inactive tab groups when switching tabs, keep
 - Only triggers on actual tab switches (event-driven, not polling)
 - Respects user intent: manually expanded groups won't auto-collapse until you switch tabs
 - Active tab's group always stays expanded
-- Ungrouped tabs: all groups collapse when switching to an ungrouped tab
+- Ungrouped tabs: all groups collapse when switching to an ungrouped tab, except
+  the group in view in each other window
 
 ### Reliability Mechanism
 

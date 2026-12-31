@@ -100,15 +100,15 @@ tests/e2e/
 
 ### Collapse/Expand
 
-- [ ] "Collapse All" collapses all groups
+- [ ] "Collapse All" collapses all groups, except the one in view in each window
 - [ ] "Expand All" expands all groups
-- [ ] Firefox: active tab's group stays expanded
+- [ ] Shortcut: collapses, then expands again, also with a grouped tab in view
 
 ### Focus Mode (Auto-Collapse)
 
 - [ ] Enable Focus Mode in settings
 - [ ] Switch tabs: other groups collapse, active group expands
-- [ ] Switch to ungrouped tab: all groups collapse
+- [ ] Switch to ungrouped tab: all groups collapse, except those in view in other windows
 - [ ] Manually expand a group: stays expanded until tab switch
 - [ ] Rapid tab switching: groups collapse reliably (~95%)
 - [ ] Disable Focus Mode: groups stay as-is when switching
