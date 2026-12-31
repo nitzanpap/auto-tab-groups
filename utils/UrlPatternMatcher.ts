@@ -5,6 +5,7 @@
 
 import type { PatternValidationResult } from "../types"
 import { type BoundedRegex, boundedRegex } from "./BoundedRegex"
+import { getPageUrl } from "./DomainUtils"
 
 /**
  * Pattern type identifiers
@@ -124,16 +125,17 @@ class UrlPatternMatcher {
     }
 
     const patternType = this.detectPatternType(pattern)
+    const pageUrl = getPageUrl(url || "")
 
     switch (patternType) {
       case PATTERN_TYPES.TITLE:
         return this.matchTitle(options.title || "", pattern, options)
       case PATTERN_TYPES.SEGMENT_EXTRACTION:
-        return this.matchSegmentExtraction(url, pattern, options)
+        return this.matchSegmentExtraction(pageUrl, pattern, options)
       case PATTERN_TYPES.REGEX:
-        return this.matchRegex(url, pattern, options)
+        return this.matchRegex(pageUrl, pattern, options)
       default:
-        return this.matchSimpleWildcard(url, pattern, options)
+        return this.matchSimpleWildcard(pageUrl, pattern, options)
     }
   }
 

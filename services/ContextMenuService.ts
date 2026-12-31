@@ -5,7 +5,7 @@
 
 import type { Browser } from "wxt/browser"
 import type { CustomRule, TabGroupColor } from "../types"
-import { extractDomain } from "../utils/DomainUtils"
+import { extractDomain, getPageUrl } from "../utils/DomainUtils"
 import { t } from "../utils/i18n"
 import { saveAllStorage } from "../utils/storage"
 import { rulesService } from "./RulesService"
@@ -531,20 +531,22 @@ class ContextMenuService {
     for (const tab of tabs) {
       if (!tab.url) continue
 
+      const url = getPageUrl(tab.url)
+
       // Skip system/extension URLs
       if (
-        tab.url.startsWith("chrome://") ||
-        tab.url.startsWith("chrome-extension://") ||
-        tab.url.startsWith("about:") ||
-        tab.url.startsWith("edge://") ||
-        tab.url.startsWith("moz-extension://")
+        url.startsWith("chrome://") ||
+        url.startsWith("chrome-extension://") ||
+        url.startsWith("about:") ||
+        url.startsWith("edge://") ||
+        url.startsWith("moz-extension://")
       ) {
         continue
       }
 
       // Strip protocol to create a valid pattern
       // https://example.com/path -> example.com/path
-      const pattern = tab.url.replace(/^https?:\/\//, "")
+      const pattern = url.replace(/^https?:\/\//, "")
       urlSet.add(pattern)
     }
 

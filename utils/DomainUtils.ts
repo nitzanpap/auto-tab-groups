@@ -89,6 +89,15 @@ function getEffectiveTldLength(hostname: string): number {
 }
 
 /**
+ * The address of the page a tab shows. In Firefox's reader view, the tab's own
+ * address is "about:reader?url=" with the article's address after it.
+ */
+export function getPageUrl(url: string): string {
+  if (!url.startsWith("about:reader?")) return url
+  return new URL(url).searchParams.get("url") || url
+}
+
+/**
  * Extracts the domain from a URL
  * @param url - The URL to extract domain from
  * @param includeSubDomain - Whether to include the subdomain
@@ -101,7 +110,7 @@ export function extractDomain(url: string, includeSubDomain = false): string | n
   }
 
   try {
-    const urlObj = new URL(url)
+    const urlObj = new URL(getPageUrl(url))
     const { protocol, hostname } = urlObj
 
     // Handle localhost and IPv6 loopback

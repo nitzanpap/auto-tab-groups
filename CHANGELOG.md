@@ -11,6 +11,13 @@ for those.
 
 ## [Unreleased]
 
+### Fixed
+
+- Firefox: switching to reader view moved a tab to "System", even if a rule matched
+  its site. It now stays in the group of its site or rule.
+- Firefox: opening Firefox View made a "System" group that stayed until the browser
+  was closed. Firefox View is no longer grouped.
+
 ## [3.16.5]
 
 ### Fixed

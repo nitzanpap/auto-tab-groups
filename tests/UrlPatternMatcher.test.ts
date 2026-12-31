@@ -109,6 +109,32 @@ describe("UrlPatternMatcher", () => {
     })
   })
 
+  describe("match - Firefox's reader view", () => {
+    const inReaderView = `about:reader?url=${encodeURIComponent("https://example.com/news/story?id=7")}`
+
+    it.each([
+      "example.com",
+      "example.com/news/**",
+      "example.com/{section}/story",
+      "/id=\\d+/"
+    ])("should match %s by the article's address", pattern => {
+      const inPage = urlPatternMatcher.match("https://example.com/news/story?id=7", pattern)
+      expect(inPage.matched).toBe(true)
+      expect(urlPatternMatcher.match(inReaderView, pattern)).toEqual(inPage)
+    })
+
+    it("should not repeat the part of the article that the link went to", () => {
+      const article = encodeURIComponent("https://example.com/story#part")
+      const url = `about:reader?url=${article}#part`
+
+      expect(urlPatternMatcher.match(url, "/story#part$/").matched).toBe(true)
+    })
+
+    it("should not match other sites", () => {
+      expect(urlPatternMatcher.match(inReaderView, "example.org").matched).toBe(false)
+    })
+  })
+
   describe("match - segment extraction", () => {
     it("should extract subdomain", () => {
       const result = urlPatternMatcher.match("https://blog.example.com", "{subdomain}.example.com")

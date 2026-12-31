@@ -111,6 +111,16 @@ class TabGroupServiceSimplified {
   }
 
   /**
+   * Whether this is Firefox View: a hidden tab behind a button of its own, and
+   * blank at first. In a group, it would keep that group on screen without
+   * anything to see or close in it.
+   */
+  private isFirefoxView(tab: Browser.tabs.Tab): boolean {
+    const { hidden } = tab as { hidden?: boolean } // Only Firefox has it
+    return hidden === true && /^about:(blank|firefoxview)\b/.test(tab.url || "")
+  }
+
+  /**
    * Checks if a URL is a new tab URL
    */
   isNewTabUrl(url: string): boolean {
@@ -215,6 +225,14 @@ class TabGroupServiceSimplified {
       // another extension manages, often under a title that changes (#96).
       if (tab.groupId && tab.groupId !== -1 && !(await this.isOwnGroupId(tab.groupId))) {
         console.log(`[TabGroupService] Tab ${tabId} is in a group we didn't create, leaving it`)
+        return await this.leaveAlone(tabId)
+      }
+
+      if (this.isFirefoxView(tab)) {
+        // Earlier versions did put it in a group
+        if (tab.groupId && tab.groupId !== -1) {
+          await withTabEditRetry(() => browser.tabs.ungroup([tabId]))
+        }
         return await this.leaveAlone(tabId)
       }
 
@@ -683,6 +701,8 @@ class TabGroupServiceSimplified {
    * automatic grouping can never disagree about where a tab belongs.
    */
   async getExpectedGroupTitle(tab: Browser.tabs.Tab): Promise<string | null> {
+    if (this.isFirefoxView(tab)) return null
+
     const url = tab.url || ""
     const title = tab.title
 

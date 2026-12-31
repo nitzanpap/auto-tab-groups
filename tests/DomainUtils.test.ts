@@ -74,6 +74,22 @@ describe("DomainUtils", () => {
       expect(extractDomain(url, true)).toBe(name)
     })
 
+    it("should return the site of an article in Firefox's reader view", () => {
+      const url = `about:reader?url=${encodeURIComponent("https://news.abc.com.au/story?a=1#part")}`
+
+      expect(extractDomain(url)).toBe("abc.com.au")
+      expect(extractDomain(url, true)).toBe("news.abc.com.au")
+      expect(extractDomain(`${url}#part`)).toBe("abc.com.au")
+    })
+
+    it.each([
+      "about:reader",
+      "about:reader?url=",
+      "about:reader?url=about%3Aconfig"
+    ])("should return system for a reader view without a website: %s", url => {
+      expect(extractDomain(url)).toBe("system")
+    })
+
     it("should return null for empty string", () => {
       expect(extractDomain("")).toBe(null)
     })
