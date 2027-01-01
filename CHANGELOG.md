@@ -11,6 +11,8 @@ for those.
 
 ## [Unreleased]
 
+## [3.17.0]
+
 ### Added
 
 - The rule editor warns about patterns that match nothing, or far less than they
@@ -407,7 +409,8 @@ for those.
 - Tab groups for internationalized domains showed punycode — `Xn--mnchen-3ya`
   instead of `München` ([#75], closes [#74]).
 
-[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.16.5...HEAD
+[unreleased]: https://github.com/nitzanpap/auto-tab-groups/compare/v3.17.0...HEAD
+[3.17.0]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.17.0
 [3.16.5]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.5
 [3.16.4]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.4
 [3.16.3]: https://github.com/nitzanpap/auto-tab-groups/releases/tag/v3.16.3
