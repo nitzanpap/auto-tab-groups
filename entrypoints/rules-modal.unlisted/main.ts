@@ -7,6 +7,7 @@ import {
   resolveEffectiveLocale,
   t
 } from "../../utils/i18n"
+import { getPatternWarnings } from "../../utils/PatternWarnings"
 import { urlPatternMatcher } from "../../utils/UrlPatternMatcher"
 
 // Get URL parameters
@@ -60,8 +61,18 @@ const resolutionList = document.getElementById("resolutionList") as HTMLUListEle
 const saveAnywayBtn = document.getElementById("saveAnywayBtn") as HTMLButtonElement
 const goBackBtn = document.getElementById("goBackBtn") as HTMLButtonElement
 
+// Half a pattern often looks wrong, so warnings wait for a pause in typing
+const WARNING_DELAY_MS = 600
+let warningTimer: ReturnType<typeof setTimeout> | undefined
+
 // Validate patterns in real-time
-function validatePatterns(): void {
+function validatePatternsWhileTyping(): void {
+  validatePatterns(false)
+  clearTimeout(warningTimer)
+  warningTimer = setTimeout(validatePatterns, WARNING_DELAY_MS)
+}
+
+function validatePatterns(showWarnings = true): void {
   const patterns = rulePatternsInput.value
     .split("\n")
     .map(p => p.trim())
@@ -81,9 +92,14 @@ function validatePatterns(): void {
     }
   }
 
+  const warnings = showWarnings && errors.length === 0 ? getPatternWarnings(patterns) : []
+
   if (errors.length > 0) {
     patternFeedback.textContent = errors.join("; ")
     patternFeedback.className = "pattern-feedback error"
+  } else if (warnings.length > 0) {
+    patternFeedback.textContent = warnings.join("\n")
+    patternFeedback.className = "pattern-feedback warning"
   } else {
     const includeCount = patterns.filter(p => !p.startsWith("!")).length
     const excludeCount = patterns.filter(p => p.startsWith("!")).length
@@ -124,6 +140,7 @@ async function loadExistingRule(): Promise<void> {
       rulePriorityInput.value = String(rule.priority ?? 1)
       ruleMinimumTabsInput.value =
         rule.minimumTabs === null || rule.minimumTabs === undefined ? "" : String(rule.minimumTabs)
+      validatePatterns()
     }
   } catch (error) {
     console.error("Error loading rule:", error)
@@ -522,7 +539,7 @@ if (isAiAssist) {
 // Event listeners
 ruleForm.addEventListener("submit", saveRule)
 cancelButton.addEventListener("click", cancel)
-rulePatternsInput.addEventListener("input", validatePatterns)
+rulePatternsInput.addEventListener("input", validatePatternsWhileTyping)
 aiGenerateBtn.addEventListener("click", generateRuleFromDescription)
 aiDescription.addEventListener("focus", checkAiAvailability)
 

@@ -20,6 +20,7 @@ export default defineConfig({
         "utils/BoundedRegex.ts",
         "utils/Constants.ts",
         "utils/DomainUtils.ts",
+        "utils/PatternWarnings.ts",
         "utils/PromptTemplates.ts",
         "utils/Punycode.ts",
         "utils/RuleConflictDetector.ts",
